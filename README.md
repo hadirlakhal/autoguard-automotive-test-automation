@@ -1,5 +1,7 @@
 # AutoGuard – Smart Automotive Driver Authentication & Automated Test Framework
 
+![Tests](https://github.com/hadirlakhal/autoguard-automotive-test-automation/actions/workflows/test.yml/badge.svg)
+
 AutoGuard is a **simulated** in-vehicle driver authentication system together with a
 **Pytest-based automated test framework** that verifies it. A cabin camera (simulated in
 this version) reports who is sitting in the driver seat; AutoGuard decides whether that
@@ -55,7 +57,7 @@ Because this is safety- and security-relevant software, the project focuses on t
 | Streamlit dashboard | `app/dashboard.py` |
 | CLI demo running all scenarios end to end | `main.py` |
 | Automated test suite, HTML report, coverage report, JUnit XML | `tests/`, `pytest.ini` |
-| GitHub Actions workflow (prepared locally, not yet run online) | `.github/workflows/test.yml` |
+| GitHub Actions CI on Python 3.11 / 3.12 / 3.13 | `.github/workflows/test.yml` |
 
 ### Planned (Phase 2 – not implemented)
 
@@ -147,7 +149,7 @@ AUTOGUARD/
 ├── config/default_config.json
 ├── data/                       # SQLite databases created at runtime (git-ignored)
 ├── reports/                    # generated test & coverage reports (git-ignored)
-├── .github/workflows/test.yml  # CI workflow (prepared locally)
+├── .github/workflows/test.yml  # CI workflow (GitHub Actions)
 ├── pyproject.toml              # package metadata + coverage settings
 ├── pytest.ini                  # pytest options, markers, report generation
 └── requirements.txt
@@ -297,10 +299,10 @@ Notes on what the coverage number means:
 
 ---
 
-## 9. CI/CD (prepared locally)
+## 9. CI/CD (GitHub Actions)
 
-`.github/workflows/test.yml` is ready but **has not been run on GitHub yet**. It needs no
-secrets. Once the project is pushed to a GitHub repository, it will:
+`.github/workflows/test.yml` runs automatically on GitHub Actions (see the badge at the top
+and the **Actions** tab). It needs no secrets. On every run it will:
 
 1. run on every push to `main`, on every pull request, and on manual dispatch;
 2. test on **Python 3.11, 3.12 and 3.13** (matrix);
@@ -322,7 +324,6 @@ secrets. Once the project is pushed to a GitHub repository, it will:
 * **Notifications are in-app only.** There are no push, SMS or e-mail notifications.
 * An authorized owner can still unlock the vehicle during a CRITICAL alert. This is
   deliberate, because there is no lockout feature yet.
-* The CI workflow has been written but not executed on GitHub.
 
 ---
 
