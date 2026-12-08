@@ -1,0 +1,7 @@
+# Runtime (the core package uses only the Python standard library)
+streamlit>=1.35
+
+# Testing and reporting
+pytest>=8.0
+pytest-cov>=5.0
+pytest-html>=4.1

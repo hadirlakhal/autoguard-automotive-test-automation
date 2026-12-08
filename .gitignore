@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Test and coverage artefacts (regenerated on every run)
+.pytest_cache/
+.coverage
+.coverage.*
+reports/*
+!reports/.gitkeep
+
+# Local runtime data (SQLite databases)
+data/*.db
+data/*.db-journal
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

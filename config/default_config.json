@@ -1,0 +1,5 @@
+{
+  "min_confidence": 0.8,
+  "repeated_attempt_threshold": 3,
+  "repeated_attempt_window_seconds": 300
+}
