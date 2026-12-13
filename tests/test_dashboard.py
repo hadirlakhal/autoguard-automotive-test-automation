@@ -35,11 +35,18 @@ def _metric(at: AppTest, label: str) -> str:
     return next(m.value for m in at.metric if m.label == label)
 
 
+def _html(at: AppTest, css_class: str) -> str:
+    """The first custom HTML block of the console that contains the class."""
+    return next(m.value for m in at.markdown if f'class="{css_class}' in m.value)
+
+
 @pytest.mark.requirement("REQ-UI-01")
 def test_dashboard_starts_with_empty_state(app: AppTest) -> None:
     assert "AutoGuard" in app.title[0].value
     assert _metric(app, "Registered drivers") == "0"
     assert _metric(app, "Access attempts") == "0"
+    assert "Waiting for a driver" in _html(app, "ag-hero")
+    assert "🔒 Locked" in _html(app, "ag-strip")
 
 
 @pytest.mark.requirement("REQ-UI-02")
@@ -58,7 +65,12 @@ def test_simulate_authorized_access(app: AppTest) -> None:
     app.button(key="simulate").click().run()
 
     assert not app.exception
-    assert "Access granted" in app.success[0].value
+    decision = _html(app, "ag-hero")
+    assert "ag-good" in decision and "Access granted" in decision
+    assert "OWNER-01 · Lena Owner" in decision
+    assert "🔓 Unlocked" in _html(app, "ag-strip")
+    assert "Seat position" in decision and "40 %" in decision  # gauges show the profile
+    assert "event #" in decision and "WARNING sent" not in decision  # pipeline steps
     assert _metric(app, "Granted") == "1"
 
 
@@ -69,7 +81,10 @@ def test_simulate_camera_failure_creates_alert(app: AppTest) -> None:
     app.button(key="simulate").click().run()
 
     assert not app.exception
-    assert "CAMERA_ERROR" in app.error[0].value
+    decision = _html(app, "ag-hero")
+    assert "ag-serious" in decision and "CAMERA_ERROR" in decision
+    assert "WARNING alert sent to owner" in decision
+    assert "Camera <b>Disconnected</b>" in _html(app, "ag-strip")
     assert _metric(app, "Unread alerts") == "1"
 
 
@@ -138,3 +153,31 @@ def test_can_frame_shown_after_attempt(app: AppTest) -> None:
     signals = app.dataframe[0].value
     unlock = signals[signals["Signal"] == "VehicleUnlock"]["Value"].item()
     assert unlock == "UNLOCKED"
+
+
+@pytest.mark.requirement("REQ-UI-01", "REQ-NOT-02", "REQ-NOT-03")
+def test_critical_alert_and_mark_all_read(app: AppTest) -> None:
+    app.selectbox(key="scenario").set_value(CameraScenario.UNKNOWN_PERSON).run()
+    for _ in range(3):
+        app.button(key="simulate").click().run()
+    assert "Unread alerts <b>3 · CRITICAL</b>" in _html(app, "ag-strip")
+
+    app.button(key="read_all").click().run()
+
+    assert not app.exception
+    assert _metric(app, "Unread alerts") == "0"
+
+
+@pytest.mark.negative
+@pytest.mark.requirement("REQ-UI-01")
+def test_driver_data_is_escaped_in_the_console(app: AppTest) -> None:
+    app.text_input(key="new_id").input("EVIL-01")
+    app.text_input(key="new_name").input("<img src=x onerror=alert(1)>")
+    app.button(key=REGISTER_BUTTON).click().run()
+    app.selectbox(key="scenario").set_value(CameraScenario.KNOWN_PERSON).run()
+    app.selectbox(key="subject").set_value("EVIL-01").run()
+    app.button(key="simulate").click().run()
+
+    decision = _html(app, "ag-hero")
+    assert "<img" not in decision
+    assert "&lt;img src=x onerror=alert(1)&gt;" in decision

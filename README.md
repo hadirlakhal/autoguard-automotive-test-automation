@@ -13,13 +13,39 @@ The project has two parts:
 | Part | Content |
 |------|---------|
 | **A – Authentication system** | Driver management, simulated camera, identification, fail-safe access controller, security event log, owner notifications, simulated driver profiles, **CAN bus interface (DBC, CRC, alive counter)**, Streamlit dashboard, CLI and CAN demos |
-| **B – Test framework** | 411 automated tests (unit, integration, negative/edge cases, CAN bus, dashboard UI), mocking, fixtures, parametrization, fault injection, **requirements traceability**, test plan, HTML test report, coverage report, JUnit XML, CI workflow |
+| **B – Test framework** | 413 automated tests (unit, integration, negative/edge cases, CAN bus, dashboard UI), mocking, fixtures, parametrization, fault injection, **requirements traceability**, test plan, HTML test report, coverage report, JUnit XML, CI workflow |
 
 > **Honesty note:** AutoGuard does **not** perform facial recognition or any image processing.
 > The camera simulator directly reports an identity *as if* a recognition algorithm had
 > produced it. Vehicle settings (seat, mirror, climate) are simulated as well; no real vehicle
 > hardware is controlled. CAN communication runs on a **virtual bus** (python-can); it has not
 > been tested with real CAN hardware or with Vector tools.
+
+## Screenshots
+
+**Dashboard – the owner is recognised:** the car unlocks, and the seat, mirror and climate
+are set from the owner's profile.
+
+![Dashboard: access granted](docs/images/dashboard-granted.png)
+
+**Dashboard – repeated attempts by an unknown person:** the car stays locked, and a
+CRITICAL alert is sent to the owner.
+
+![Dashboard: critical alert](docs/images/dashboard-critical.png)
+
+**CAN bus panel and security alerts:** the decision is sent as an 8-byte CAN frame,
+protected by a checksum (CRC-8) and an alive counter.
+
+![CAN bus panel and alerts](docs/images/can-bus-panel.png)
+
+**Requirements traceability report:** every requirement is linked to the tests that check it.
+
+![Traceability report](docs/images/traceability-report.png)
+
+**CAN demo in the terminal:** eight access scenarios, plus a corrupted frame and a replay
+attack, both rejected.
+
+![CAN demo output](docs/images/can-demo.png)
 
 ---
 
@@ -55,7 +81,7 @@ Because this is safety- and security-relevant software, the project focuses on t
 | Repeated-attempt detection: 3 unauthorized attempts within 5 min escalate to CRITICAL | `event_manager.py`, `notification_manager.py` |
 | Simulated driver profiles (seat %, mirror angle, climate °C), applied on access | `profile_manager.py` |
 | JSON configuration with strict validation (corrupted config refuses to start) | `config.py`, `config/default_config.json` |
-| Streamlit dashboard | `app/dashboard.py` |
+| Streamlit dashboard: cockpit-style security console (vehicle view, decision pipeline, CAN bus panel, alerts) | `app/dashboard.py`, `.streamlit/config.toml` |
 | CLI demo running all scenarios end to end | `main.py` |
 | Automated test suite, HTML report, coverage report, JUnit XML | `tests/`, `pytest.ini` |
 | GitHub Actions CI on Python 3.11 / 3.12 / 3.13 | `.github/workflows/test.yml` |
@@ -219,7 +245,7 @@ autoguard-automotive-test-automation/
 ├── app/dashboard.py            # Streamlit dashboard
 ├── main.py                     # CLI demo
 ├── can_demo.py                 # CAN bus demo (virtual bus, ASC trace, fault injection)
-├── tests/                      # 411 automated tests (see section 7)
+├── tests/                      # 413 automated tests (see section 7)
 ├── config/default_config.json
 ├── data/                       # databases and traces created at runtime (git-ignored)
 ├── reports/                    # generated test & coverage reports (git-ignored)
@@ -333,15 +359,35 @@ because no Vector license was available.
 streamlit run app/dashboard.py
 ```
 
-Then open http://localhost:8501. Suggested demo:
+Then open http://localhost:8501. The dashboard is a dark, cockpit-style security console:
+
+* **Status bar**: vehicle locked/unlocked, camera state, unread alerts (a CRITICAL alert
+  pulses), number of drivers and camera frames.
+* **Cockpit**: a top view of the (simulated) car. The doors light up when unlocked, the
+  camera beam takes the colour of the decision, and the driver seat, mirror and cabin
+  climate follow the applied profile. Next to it: the decision (green = granted,
+  red = denied, orange = technical fault) and instrument gauges for seat, mirror and climate.
+* **Pipeline**: the six steps of the attempt (Capture → Identify → Decide → Log → Notify →
+  CAN) light up one after another, so you can see where an attempt stopped and why.
+* **CAN bus panel**: the `AG_AccessStatus` frame travels from the AutoGuard ECU to the Body
+  ECU; below, the 8 bytes are labelled and colour-grouped (checksum, decision, profile),
+  with all decoded signals one click away.
+* **Tabs**: security alerts (severity stripe, *Mark read*, *Mark all as read*), access
+  history (with a colour timeline of recent attempts) and driver management.
+
+Every status has an icon and a text label as well as a colour. Animations play once per new
+attempt and are switched off when the operating system asks for reduced motion. Data shown
+in the page (names, messages) is HTML-escaped.
+
+Suggested demo:
 
 1. Click **Load demo drivers** in the sidebar (Owner, Partner, and Teen, who is not authorized).
-2. Scenario *Registered person in driver seat* → `OWNER-01` → **Simulate access attempt** → access granted, profile applied.
+2. Scenario *Registered person in driver seat* → `OWNER-01` → **Simulate access attempt** → access granted, vehicle unlocked, profile applied.
 3. Select `TEEN-03` → denied, a WARNING alert appears.
 4. Simulate twice more with an unauthorized or unknown person → a **CRITICAL** "Repeated unauthorized access attempts" alert.
 5. Choose *Camera disconnected* → `CAMERA_ERROR`, access blocked.
-6. In **Driver management**, revoke or restore authorization, or register a new driver.
-7. Open **📡 CAN output** below the result to see the `AG_AccessStatus` frame for the last attempt.
+6. In the **Drivers** tab, revoke or restore authorization, or register a new driver.
+7. Watch the **CAN output** card: the bytes change with every attempt (unlock bit, alert level, counter, CRC).
 
 Set `AUTOGUARD_DB=<path>` to point the dashboard at a different database file.
 
@@ -390,10 +436,10 @@ colour-blind readers and in print. It supports light and dark mode and small scr
 
 A full run **fails** if any requirement is NOT COVERED, even when every test passes, and a
 typo in a requirement ID stops the run. A new requirement without a test is therefore
-caught by CI. Current result: all 34 requirements PASSED; 3 of 411 tests (low-level
+caught by CI. Current result: all 34 requirements PASSED; 3 of 413 tests (low-level
 database helpers) are not linked to a requirement.
 
-### Test suite overview (411 tests, all passing)
+### Test suite overview (413 tests, all passing)
 
 | File | Focus | Techniques |
 |---|---|---|
@@ -407,7 +453,7 @@ database helpers) are not linked to a requirement.
 | `test_integration.py` | **camera → identification → decision → result → event → notification** with real components | end-to-end, persistence checks, restart |
 | `test_edge_cases.py` | empty DB, junk camera output, DB lost at runtime, notification failure, unexpected exceptions, 25 repeated attempts, corrupted DB records | fault injection with `patch.object` |
 | `test_main.py` | CLI demo end-to-end, exit codes | `capsys` |
-| `test_dashboard.py` | dashboard renders, simulates attempts, forms, alerts, CAN frame view | Streamlit `AppTest` (headless) |
+| `test_dashboard.py` | console renders, simulates attempts, lock state, CRITICAL alert and *mark all read*, forms, CAN frame view, HTML escaping of driver data | Streamlit `AppTest` (headless) |
 | `test_can_codec.py` | CRC reference value, DBC consistency, round trip for every status, pinned byte layout, **every single-bit flip detected (64 cases)**, forged frames | boundary values, fault injection |
 | `test_can_gateway.py` | alive-counter sequences (wrap, replay, lost frames, resync), rejected frames never trigger an access check, bus-off handling | virtual bus, mocked controller |
 | `test_can_integration.py` | request → real system → response on the bus, audit log matches bus answer, CRITICAL escalation on the bus, replay protection, **response time of a threaded ECU**, ASC trace | `BodyEcuTester` node (like a CANoe test module) |
@@ -416,8 +462,8 @@ database helpers) are not linked to a requirement.
 
 Markers (`pytest.ini`): `unit`, `integration`, `negative`, `dashboard`, `can`, plus
 `requirement(...)` for traceability.
-Counts per marker (one test can carry several markers): unit 349 · negative 129 · can 134 ·
-integration 34 · dashboard 9.
+Counts per marker (one test can carry several markers): unit 349 · negative 130 · can 134 ·
+integration 34 · dashboard 11.
 
 **Test engineering practices used**
 
@@ -453,7 +499,7 @@ Every `python -m pytest` run writes:
 | JUnit XML (for CI tools / Jenkins / GitLab) | `reports/junit.xml` |
 | Coverage summary with missing lines | terminal |
 
-**Current result:** 411 passed, all 34 requirements PASSED, **100 % statement and branch
+**Current result:** 413 passed, all 34 requirements PASSED, **100 % statement and branch
 coverage** of `src/autoguard` and `src/reqtrace`.
 The build fails if coverage drops below 90 % (`fail_under` in `pyproject.toml`).
 

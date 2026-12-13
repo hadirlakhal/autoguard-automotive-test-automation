@@ -1,0 +1,19 @@
+# Streamlit settings for the AutoGuard dashboard (used by `streamlit run app/dashboard.py`).
+
+[theme]
+# Dark "cockpit" theme. Cyan is the brand accent (buttons, sliders, focus).
+# Status colours (green, red, orange, amber) are reserved for meaning and are
+# defined in app/dashboard.py.
+base = "dark"
+primaryColor = "#38bdf8"
+backgroundColor = "#0b1220"
+secondaryBackgroundColor = "#131d31"
+textColor = "#e2e8f0"
+
+[browser]
+# Do not send usage statistics to Streamlit.
+gatherUsageStats = false
+
+[client]
+# Hide developer-only menu items such as "Deploy".
+toolbarMode = "minimal"

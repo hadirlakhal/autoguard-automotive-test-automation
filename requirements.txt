@@ -1,5 +1,5 @@
 # Runtime (the core package uses only the Python standard library)
-streamlit>=1.35
+streamlit>=1.46
 
 # CAN bus simulation (Phase 2)
 python-can>=4.4
