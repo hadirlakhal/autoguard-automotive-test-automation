@@ -58,6 +58,7 @@ def _request(tester: BodyEcuTester, gateway: AccessCanGateway):
     ],
     ids=["authorized", "unauthorized", "unknown", "camera-disconnected", "corrupted-camera"],
 )
+@pytest.mark.requirement("REQ-CAN-01", "REQ-ACC-01", "REQ-ACC-02", "REQ-ACC-03", "REQ-SAF-01", "REQ-SAF-02")
 def test_access_decision_on_the_bus(
     enrolled_system, gateway, tester, setup, status, unlock, alert
 ) -> None:
@@ -72,6 +73,7 @@ def test_access_decision_on_the_bus(
     assert enrolled_system.events.get_history(limit=1)[0].status is status
 
 
+@pytest.mark.requirement("REQ-CAN-01", "REQ-PRF-01")
 def test_granted_frame_carries_driver_profile(enrolled_system, gateway, tester) -> None:
     enrolled_system.camera.present_person(AUTHORIZED_ID)
 
@@ -85,12 +87,14 @@ def test_granted_frame_carries_driver_profile(enrolled_system, gateway, tester) 
     )
 
 
+@pytest.mark.requirement("REQ-CAN-01", "REQ-NOT-02")
 def test_repeated_attempts_escalate_alert_level_on_bus(enrolled_system, gateway, tester) -> None:
     enrolled_system.camera.present_person(UNAUTHORIZED_ID)
     levels = [_request(tester, gateway).alert_level for _ in range(3)]
     assert levels == [Severity.WARNING, Severity.WARNING, Severity.CRITICAL]
 
 
+@pytest.mark.requirement("REQ-CAN-03", "REQ-CAN-04")
 def test_replayed_request_does_not_create_an_access_attempt(
     enrolled_system, gateway, tester
 ) -> None:
@@ -106,6 +110,7 @@ def test_replayed_request_does_not_create_an_access_attempt(
     assert gateway.stats.rejected == 1
 
 
+@pytest.mark.requirement("REQ-CAN-05")
 def test_running_ecu_answers_within_response_time(enrolled_system, gateway, tester) -> None:
     """Gateway runs in its own thread, like a real ECU; the tester only uses the bus."""
     enrolled_system.camera.present_person(AUTHORIZED_ID)
@@ -128,6 +133,7 @@ def test_running_ecu_answers_within_response_time(enrolled_system, gateway, test
     assert max(timings) < MAX_RESPONSE_TIME_S, f"response times: {timings}"
 
 
+@pytest.mark.requirement("REQ-CAN-06")
 def test_bus_traffic_is_recorded_as_asc_trace(
     enrolled_system, gateway, tester, can_channel: str, tmp_path: Path
 ) -> None:

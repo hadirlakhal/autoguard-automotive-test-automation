@@ -23,7 +23,7 @@ autoguard = ["*.dbc"]
 
 # --------------------------------------------------------------- coverage
 [tool.coverage.run]
-source = ["autoguard"]
+source = ["autoguard", "reqtrace"]
 branch = true
 
 [tool.coverage.report]

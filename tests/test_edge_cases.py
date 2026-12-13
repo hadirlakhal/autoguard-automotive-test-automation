@@ -22,6 +22,7 @@ from tests.conftest import AUTHORIZED_ID, UNAUTHORIZED_ID
 pytestmark = pytest.mark.negative
 
 
+@pytest.mark.requirement("REQ-ACC-03")
 def test_empty_driver_database_denies_everyone(system: AutoGuardSystem) -> None:
     assert system.drivers.count() == 0
     system.camera.present_person(AUTHORIZED_ID)
@@ -37,6 +38,7 @@ def test_empty_driver_database_denies_everyone(system: AutoGuardSystem) -> None:
     [None, {"subject_id": AUTHORIZED_ID}, b"\x00\x01", AUTHORIZED_ID, 3.14],
     ids=["none", "dict", "bytes", "bare-string", "float"],
 )
+@pytest.mark.requirement("REQ-SAF-02")
 def test_camera_returning_wrong_type(enrolled_system: AutoGuardSystem, raw_output) -> None:
     """Even when the raw output *mentions* an authorized id, access is denied."""
     fake_camera = MagicMock(spec=Camera)
@@ -49,6 +51,7 @@ def test_camera_returning_wrong_type(enrolled_system: AutoGuardSystem, raw_outpu
     assert not result.access_granted
 
 
+@pytest.mark.requirement("REQ-SAF-03")
 def test_database_becomes_unavailable_at_runtime(
     enrolled_system: AutoGuardSystem, tmp_path: Path
 ) -> None:
@@ -65,11 +68,13 @@ def test_database_becomes_unavailable_at_runtime(
     assert any("owner notification failed" in w for w in result.warnings)
 
 
+@pytest.mark.requirement("REQ-PER-02")
 def test_database_unavailable_at_startup(tmp_path: Path) -> None:
     with pytest.raises(DatabaseError):
         build_system(tmp_path)  # a directory, not a file
 
 
+@pytest.mark.requirement("REQ-CFG-01")
 def test_corrupted_configuration_prevents_startup(tmp_path: Path) -> None:
     config_file = tmp_path / "config.json"
     config_file.write_text('{"min_confidence": 0.8, "repeated_attempt_threshold": ')
@@ -77,6 +82,7 @@ def test_corrupted_configuration_prevents_startup(tmp_path: Path) -> None:
         load_config(config_file)
 
 
+@pytest.mark.requirement("REQ-SAF-04")
 def test_notification_failure_does_not_block_logging(enrolled_system: AutoGuardSystem) -> None:
     enrolled_system.camera.present_person(UNAUTHORIZED_ID)
     with patch.object(
@@ -95,6 +101,7 @@ def test_notification_failure_does_not_block_logging(enrolled_system: AutoGuardS
     [RuntimeError("x"), MemoryError(), AttributeError("x"), TypeError("x"), IndexError("x")],
     ids=lambda e: type(e).__name__,
 )
+@pytest.mark.requirement("REQ-SAF-03")
 def test_unexpected_exceptions_never_escape(enrolled_system: AutoGuardSystem, exception) -> None:
     with patch.object(enrolled_system.camera, "capture", side_effect=exception):
         result = enrolled_system.controller.request_access()
@@ -102,6 +109,7 @@ def test_unexpected_exceptions_never_escape(enrolled_system: AutoGuardSystem, ex
     assert type(exception).__name__ in result.message
 
 
+@pytest.mark.requirement("REQ-NOT-02")
 def test_many_repeated_unauthorized_attempts(enrolled_system: AutoGuardSystem, clock) -> None:
     enrolled_system.camera.present_person(UNAUTHORIZED_ID)
     results = []
@@ -114,6 +122,7 @@ def test_many_repeated_unauthorized_attempts(enrolled_system: AutoGuardSystem, c
     assert len({r.event_id for r in results}) == 25  # every attempt has its own record
 
 
+@pytest.mark.requirement("REQ-SAF-01")
 def test_camera_failure_then_recovery(enrolled_system: AutoGuardSystem) -> None:
     cam = enrolled_system.camera
     cam.disconnect()
@@ -125,6 +134,7 @@ def test_camera_failure_then_recovery(enrolled_system: AutoGuardSystem) -> None:
     assert enrolled_system.controller.request_access().access_granted
 
 
+@pytest.mark.requirement("REQ-SAF-03")
 def test_corrupted_driver_record_in_database(enrolled_system: AutoGuardSystem) -> None:
     """A row written by another tool with an out-of-range profile value."""
     import sqlite3
@@ -141,5 +151,6 @@ def test_corrupted_driver_record_in_database(enrolled_system: AutoGuardSystem) -
     assert any("seat_position" in w for w in result.warnings)
 
 
+@pytest.mark.requirement("REQ-CFG-02")
 def test_default_config_used_when_none_given(db_path: Path) -> None:
     assert build_system(db_path).config == AutoGuardConfig()

@@ -16,6 +16,7 @@ CAMERA = AccessStatus.CAMERA_ERROR
 
 
 class TestRecording:
+    @pytest.mark.requirement("REQ-LOG-01")
     def test_record_attempt_persists_all_fields(self, event_manager: EventManager, clock) -> None:
         event = event_manager.record_attempt(GRANTED, "ALICE-01", "Welcome")
 
@@ -24,10 +25,12 @@ class TestRecording:
         assert stored.timestamp == clock.now
         assert (stored.status, stored.driver_id, stored.message) == (GRANTED, "ALICE-01", "Welcome")
 
+    @pytest.mark.requirement("REQ-LOG-01")
     def test_event_without_identity(self, event_manager: EventManager) -> None:
         event_manager.record_attempt(CAMERA, None, "camera failed")
         assert event_manager.get_history()[0].driver_id is None
 
+    @pytest.mark.requirement("REQ-LOG-02")
     def test_history_is_newest_first_and_limited(self, event_manager: EventManager, clock) -> None:
         for index in range(5):
             event_manager.record_attempt(DENIED, f"USER-{index}", "denied")
@@ -35,11 +38,13 @@ class TestRecording:
         history = event_manager.get_history(limit=3)
         assert [e.driver_id for e in history] == ["USER-4", "USER-3", "USER-2"]
 
+    @pytest.mark.requirement("REQ-LOG-02")
     def test_empty_history(self, event_manager: EventManager) -> None:
         assert event_manager.get_history() == []
         stats = event_manager.statistics()
         assert (stats.total, stats.granted, stats.unauthorized, stats.errors) == (0, 0, 0, 0)
 
+    @pytest.mark.requirement("REQ-LOG-02")
     def test_statistics(self, event_manager: EventManager) -> None:
         for status in (GRANTED, GRANTED, DENIED, UNKNOWN, CAMERA, AccessStatus.SYSTEM_ERROR):
             event_manager.record_attempt(status, None, "x")
@@ -47,6 +52,7 @@ class TestRecording:
         assert (stats.total, stats.granted, stats.unauthorized, stats.errors) == (6, 2, 2, 2)
 
 
+@pytest.mark.requirement("REQ-NOT-02")
 class TestRepeatedAttempts:
     """``recent_unauthorized_count`` drives the CRITICAL escalation."""
 

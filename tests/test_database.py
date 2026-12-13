@@ -14,29 +14,34 @@ from autoguard.models import Driver
 pytestmark = pytest.mark.unit
 
 
+@pytest.mark.requirement("REQ-PER-01")
 def test_initialize_creates_file_and_parent_dirs(tmp_path: Path) -> None:
     db = Database(tmp_path / "nested" / "dir" / "ag.db")
     db.initialize()
     assert db.path.exists()
 
 
+@pytest.mark.requirement("REQ-PER-01")
 def test_initialize_is_idempotent(database: Database) -> None:
     database.insert_driver(Driver("ALICE-01", "Alice"))
     database.initialize()
     assert len(database.list_drivers()) == 1
 
 
+@pytest.mark.requirement("REQ-PER-01")
 def test_data_survives_new_instance(db_path: Path, database: Database) -> None:
     """Data is persisted on disk, not only held in memory."""
     database.insert_driver(Driver("ALICE-01", "Alice"))
     assert Database(db_path).get_driver("ALICE-01") == Driver("ALICE-01", "Alice")
 
 
+@pytest.mark.requirement("REQ-DRV-03")
 def test_insert_duplicate_returns_false(database: Database) -> None:
     assert database.insert_driver(Driver("ALICE-01", "Alice")) is True
     assert database.insert_driver(Driver("ALICE-01", "Alice")) is False
 
 
+@pytest.mark.requirement("REQ-PER-02")
 def test_insert_failure_is_not_mistaken_for_duplicate(db_path: Path) -> None:
     """Only a uniqueness conflict means 'duplicate'; real outages must raise."""
     uninitialised = Database(db_path)
@@ -58,6 +63,7 @@ def test_operations_on_missing_rows_return_false(database: Database, operation) 
 
 
 @pytest.mark.negative
+@pytest.mark.requirement("REQ-PER-02")
 class TestDatabaseUnavailable:
     def test_path_is_a_directory(self, tmp_path: Path) -> None:
         with pytest.raises(DatabaseError, match="unavailable|failed"):

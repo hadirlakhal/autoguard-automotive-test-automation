@@ -12,6 +12,7 @@ import main
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.requirement("REQ-UI-03")
 def test_demo_runs_and_reports_all_scenarios(tmp_path: Path, capsys) -> None:
     db = tmp_path / "demo.db"
 
@@ -26,6 +27,7 @@ def test_demo_runs_and_reports_all_scenarios(tmp_path: Path, capsys) -> None:
     assert "Repeated unauthorized access attempts" in output
 
 
+@pytest.mark.requirement("REQ-UI-03")
 def test_demo_resets_database_unless_keep(tmp_path: Path, capsys) -> None:
     db = tmp_path / "demo.db"
     main.main(["--db", str(db)])
@@ -36,6 +38,7 @@ def test_demo_resets_database_unless_keep(tmp_path: Path, capsys) -> None:
     assert "Total attempts: 16 " in capsys.readouterr().out
 
 
+@pytest.mark.requirement("REQ-UI-03", "REQ-CFG-01")
 def test_demo_reports_corrupted_config(tmp_path: Path, capsys) -> None:
     config = tmp_path / "bad.json"
     config.write_text("{ not json")
@@ -46,6 +49,7 @@ def test_demo_reports_corrupted_config(tmp_path: Path, capsys) -> None:
     assert "AutoGuard error" in capsys.readouterr().err
 
 
+@pytest.mark.requirement("REQ-CFG-02")
 def test_demo_honours_config(tmp_path: Path, capsys) -> None:
     config = tmp_path / "strict.json"
     config.write_text(json.dumps({"min_confidence": 0.99}))  # 0.97 matches now fail

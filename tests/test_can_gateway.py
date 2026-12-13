@@ -24,6 +24,7 @@ NOW = datetime(2026, 1, 15, 8, 0, tzinfo=timezone.utc)
 GRANTED = AccessResult(AccessStatus.ACCESS_GRANTED, "ok", NOW)
 
 
+@pytest.mark.requirement("REQ-CAN-03")
 class TestAliveCounterMonitor:
     @pytest.mark.parametrize(
         ("sequence", "expected"),
@@ -74,6 +75,7 @@ def gateway(ecu_bus: can.BusABC, controller: MagicMock) -> AccessCanGateway:
 
 
 class TestValidRequests:
+    @pytest.mark.requirement("REQ-CAN-01")
     def test_request_triggers_access_check_and_response(
         self, gateway: AccessCanGateway, controller: MagicMock, tester: BodyEcuTester
     ) -> None:
@@ -88,6 +90,7 @@ class TestValidRequests:
         assert response.status is AccessStatus.ACCESS_GRANTED and response.vehicle_unlock
         assert (gateway.stats.accepted, gateway.stats.sent) == (1, 1)
 
+    @pytest.mark.requirement("REQ-CAN-03")
     def test_status_alive_counter_increments_and_wraps(
         self, gateway: AccessCanGateway, tester: BodyEcuTester
     ) -> None:
@@ -100,10 +103,12 @@ class TestValidRequests:
             counters.append(response.alive_counter)
         assert counters == list(range(16)) + [0]
 
+    @pytest.mark.requirement("REQ-CAN-04")
     def test_poll_without_traffic_returns_none(self, gateway: AccessCanGateway) -> None:
         assert gateway.poll(timeout=0.01) is None
         assert gateway.stats.received == 0
 
+    @pytest.mark.requirement("REQ-CAN-04")
     def test_other_bus_traffic_is_ignored(
         self, gateway: AccessCanGateway, controller: MagicMock, tester: BodyEcuTester
     ) -> None:
@@ -117,6 +122,7 @@ class TestValidRequests:
 
 
 @pytest.mark.negative
+@pytest.mark.requirement("REQ-CAN-04")
 class TestInvalidRequestsAreRejected:
     """Security-relevant: an invalid frame must never start an access check."""
 
@@ -127,31 +133,37 @@ class TestInvalidRequestsAreRejected:
         assert reason in (gateway.stats.last_rejection or "")
         assert tester.receive_status(timeout=0.05) is None  # no answer is sent
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_corrupted_checksum(self, gateway, controller, tester) -> None:
         data = bytearray(tester.codec.encode_request(0))
         data[0] ^= 0xFF
         tester.send_raw(bytes(data))
         self._assert_rejected(gateway, controller, tester, "checksum")
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_short_frame(self, gateway, controller, tester) -> None:
         tester.send_raw(tester.codec.encode_request(0)[:4])
         self._assert_rejected(gateway, controller, tester, "data bytes")
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_status_frame_sent_with_request_id(self, gateway, controller, tester) -> None:
         """A frame with valid content for another identifier (masquerade)."""
         codec = AccessCanCodec()
         tester.send_raw(codec.encode_status(GRANTED, 0))
         self._assert_rejected(gateway, controller, tester, "checksum")
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_unsupported_request_type(self, gateway, controller, tester) -> None:
         tester.send_raw(tester.codec.encode_request(0, request_type=5))
         self._assert_rejected(gateway, controller, tester, "RequestType")
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_remote_frame(self, gateway, controller, tester) -> None:
         tester.bus.send(can.Message(arbitration_id=REQUEST_FRAME_ID, is_remote_frame=True,
                                     is_extended_id=False, dlc=8))
         self._assert_rejected(gateway, controller, tester, "remote")
 
+    @pytest.mark.requirement("REQ-CAN-03")
     def test_replayed_frame(self, gateway, controller, tester) -> None:
         """Recording a valid request and sending it again must not work."""
         recorded = tester.codec.encode_request(4)
@@ -166,6 +178,7 @@ class TestInvalidRequestsAreRejected:
 
 
 @pytest.mark.negative
+@pytest.mark.requirement("REQ-CAN-04")
 def test_bus_send_failure_is_counted_not_raised(controller: MagicMock) -> None:
     bus = MagicMock(spec=can.BusABC)
     bus.send.side_effect = can.CanOperationError("bus off")
@@ -176,6 +189,7 @@ def test_bus_send_failure_is_counted_not_raised(controller: MagicMock) -> None:
     assert (gateway.stats.sent, gateway.stats.send_errors) == (0, 1)
 
 
+@pytest.mark.requirement("REQ-CAN-01")
 def test_published_frame_uses_status_id(gateway: AccessCanGateway) -> None:
     message = gateway.publish(GRANTED)
     assert message is not None

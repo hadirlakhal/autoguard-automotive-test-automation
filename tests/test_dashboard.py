@@ -35,18 +35,21 @@ def _metric(at: AppTest, label: str) -> str:
     return next(m.value for m in at.metric if m.label == label)
 
 
+@pytest.mark.requirement("REQ-UI-01")
 def test_dashboard_starts_with_empty_state(app: AppTest) -> None:
     assert "AutoGuard" in app.title[0].value
     assert _metric(app, "Registered drivers") == "0"
     assert _metric(app, "Access attempts") == "0"
 
 
+@pytest.mark.requirement("REQ-UI-02")
 def test_load_demo_drivers(app: AppTest) -> None:
     app.button(key="seed").click().run()
     assert not app.exception
     assert _metric(app, "Registered drivers") == "3"
 
 
+@pytest.mark.requirement("REQ-UI-01", "REQ-ACC-01")
 def test_simulate_authorized_access(app: AppTest) -> None:
     app.button(key="seed").click().run()
     app.selectbox(key="scenario").set_value(CameraScenario.KNOWN_PERSON).run()
@@ -59,6 +62,7 @@ def test_simulate_authorized_access(app: AppTest) -> None:
     assert _metric(app, "Granted") == "1"
 
 
+@pytest.mark.requirement("REQ-UI-01", "REQ-SAF-01", "REQ-NOT-01")
 def test_simulate_camera_failure_creates_alert(app: AppTest) -> None:
     app.selectbox(key="scenario").set_value(CameraScenario.DISCONNECTED).run()
 
@@ -69,6 +73,7 @@ def test_simulate_camera_failure_creates_alert(app: AppTest) -> None:
     assert _metric(app, "Unread alerts") == "1"
 
 
+@pytest.mark.requirement("REQ-UI-02", "REQ-DRV-01")
 def test_register_driver_through_form(app: AppTest) -> None:
     app.text_input(key="new_id").input("CARL-04")
     app.text_input(key="new_name").input("Carl")
@@ -78,6 +83,7 @@ def test_register_driver_through_form(app: AppTest) -> None:
     assert _metric(app, "Registered drivers") == "1"
 
 
+@pytest.mark.requirement("REQ-UI-02", "REQ-DRV-02")
 def test_invalid_registration_shows_error(app: AppTest) -> None:
     app.text_input(key="new_id").input("x")  # too short
     app.text_input(key="new_name").input("Carl")
@@ -88,6 +94,7 @@ def test_invalid_registration_shows_error(app: AppTest) -> None:
     assert _metric(app, "Registered drivers") == "0"
 
 
+@pytest.mark.requirement("REQ-UI-02", "REQ-DRV-04")
 def test_revoke_and_remove_driver_through_edit_form(app: AppTest) -> None:
     app.button(key="seed").click().run()
     app.selectbox(key="edit_select").set_value("OWNER-01").run()
@@ -104,6 +111,7 @@ def test_revoke_and_remove_driver_through_edit_form(app: AppTest) -> None:
     assert _metric(app, "Registered drivers") == "2"
 
 
+@pytest.mark.requirement("REQ-UI-01", "REQ-NOT-03")
 def test_mark_alert_as_read(app: AppTest) -> None:
     app.selectbox(key="scenario").set_value(CameraScenario.UNKNOWN_PERSON).run()
     app.button(key="simulate").click().run()
@@ -116,6 +124,7 @@ def test_mark_alert_as_read(app: AppTest) -> None:
 
 
 @pytest.mark.can
+@pytest.mark.requirement("REQ-UI-01", "REQ-CAN-01")
 def test_can_frame_shown_after_attempt(app: AppTest) -> None:
     assert not any("CAN output" in e.label for e in app.expander)  # nothing before an attempt
 

@@ -30,6 +30,10 @@ from autoguard.models import DriverProfile
 from autoguard.notification_manager import NotificationManager
 from autoguard.system import AutoGuardSystem, build_system
 
+# pytester: runs pytest inside a test (used to test the traceability plugin).
+# reqtrace.plugin: links tests to docs/requirements.md (see pytest.ini).
+pytest_plugins = ("pytester", "reqtrace.plugin")
+
 AUTHORIZED_ID = "ALICE-01"
 UNAUTHORIZED_ID = "BOB-02"
 STRANGER_ID = "STRANGER-99"  # a recognised identity that is not enrolled

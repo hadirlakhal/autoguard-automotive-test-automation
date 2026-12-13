@@ -13,7 +13,7 @@ The project has two parts:
 | Part | Content |
 |------|---------|
 | **A – Authentication system** | Driver management, simulated camera, identification, fail-safe access controller, security event log, owner notifications, simulated driver profiles, **CAN bus interface (DBC, CRC, alive counter)**, Streamlit dashboard, CLI and CAN demos |
-| **B – Test framework** | 359 automated tests (unit, integration, negative/edge cases, CAN bus, dashboard UI), mocking, fixtures, parametrization, fault injection, HTML test report, coverage report, JUnit XML, CI workflow |
+| **B – Test framework** | 411 automated tests (unit, integration, negative/edge cases, CAN bus, dashboard UI), mocking, fixtures, parametrization, fault injection, **requirements traceability**, test plan, HTML test report, coverage report, JUnit XML, CI workflow |
 
 > **Honesty note:** AutoGuard does **not** perform facial recognition or any image processing.
 > The camera simulator directly reports an identity *as if* a recognition algorithm had
@@ -72,6 +72,16 @@ Because this is safety- and security-relevant software, the project focuses on t
 | Bus traffic recorded as an **ASC trace** (Vector ASCII log format) | `can_demo.py` |
 | CAN demo on a virtual bus with three nodes (ECU, Body ECU, logger) and fault injection | `can_demo.py` |
 | Dashboard shows the CAN frame (raw bytes + decoded signals) for each attempt | `app/dashboard.py` |
+
+### Implemented (Phase 3 – Test documentation and requirements traceability)
+
+| Feature | Where |
+|---|---|
+| Requirements specification: 34 numbered requirements (`REQ-ACC-01`, `REQ-SAF-01`, …) | `docs/requirements.md` |
+| Test plan: scope, test levels, design techniques, environment, exit criteria | `docs/test_plan.md` |
+| Every test linked to the requirement(s) it verifies with `@pytest.mark.requirement(...)` | `tests/` |
+| Traceability report after every run (HTML + JSON): status of each requirement and its tests | `src/reqtrace/`, `reports/traceability.html` |
+| Automatic checks: a full run **fails** if a requirement has no test; a link to an unknown requirement stops the run | `src/reqtrace/plugin.py` |
 
 ### Planned (not implemented)
 
@@ -199,10 +209,17 @@ autoguard-automotive-test-automation/
 │   ├── autoguard.dbc           # CAN message definitions (Vector DBC format)
 │   ├── can_codec.py            # DBC encode/decode, CRC-8, frame validation
 │   └── can_gateway.py          # AutoGuard ECU on the CAN bus, alive-counter monitor
+├── src/reqtrace/               # test tooling: requirements traceability pytest plugin
+│   ├── spec.py                 # reads docs/requirements.md
+│   ├── report.py               # requirement status, HTML/JSON report
+│   └── plugin.py               # pytest hooks: links, results, checks
+├── docs/
+│   ├── requirements.md         # requirements specification (34 requirements)
+│   └── test_plan.md            # test plan
 ├── app/dashboard.py            # Streamlit dashboard
 ├── main.py                     # CLI demo
 ├── can_demo.py                 # CAN bus demo (virtual bus, ASC trace, fault injection)
-├── tests/                      # 359 automated tests (see section 7)
+├── tests/                      # 411 automated tests (see section 7)
 ├── config/default_config.json
 ├── data/                       # databases and traces created at runtime (git-ignored)
 ├── reports/                    # generated test & coverage reports (git-ignored)
@@ -222,7 +239,8 @@ would not need to change.
 ## 4. Technologies
 
 Python 3.11+ (developed on 3.13) · SQLite (`sqlite3`, standard library) · Pytest ·
-pytest-cov / coverage.py · pytest-html · `unittest.mock` · Streamlit (+ its `AppTest` harness) ·
+pytest-cov / coverage.py · pytest-html · `unittest.mock` · `pytester` (testing a pytest plugin) ·
+Streamlit (+ its `AppTest` harness) ·
 **python-can** (virtual CAN bus, ASC logging) · **cantools** (DBC files) · GitHub Actions.
 
 The access-control core uses **only the Python standard library**. The CAN modules
@@ -344,7 +362,38 @@ Use `--no-cov` when running only part of the suite. The 90 % coverage threshold 
 measured over the whole package, so a subset of the tests always "fails" it even when every
 selected test passes. Coverage is only meaningful for the full run.
 
-### Test suite overview (359 tests, all passing)
+### Requirements traceability
+
+The requirements are in [docs/requirements.md](docs/requirements.md) and the test strategy
+in [docs/test_plan.md](docs/test_plan.md). Each test states which requirement it verifies:
+
+```python
+@pytest.mark.requirement("REQ-SAF-01")   # camera unavailable -> CAMERA_ERROR, vehicle locked
+def test_camera_failures(...):
+```
+
+After every run, `reports/traceability.html` shows each requirement with its linked tests and
+a status: **PASSED**, **FAILED**, **INCOMPLETE** (some linked tests skipped or not selected)
+or **NOT COVERED** (no test). The terminal prints a short summary:
+
+```
+------------------------- requirements traceability -------------------------
+34 requirements: 34 passed, 0 failed, 0 incomplete, 0 not covered
+report: reports/traceability.html
+```
+
+The HTML report is a single self-contained file (no internet needed). It shows an overall
+verdict, the share of verified requirements, results per area, and a searchable, filterable
+table. Failed requirements open automatically with the failing test listed first. Every
+status has an icon and a label as well as a colour, so the report also works for
+colour-blind readers and in print. It supports light and dark mode and small screens.
+
+A full run **fails** if any requirement is NOT COVERED, even when every test passes, and a
+typo in a requirement ID stops the run. A new requirement without a test is therefore
+caught by CI. Current result: all 34 requirements PASSED; 3 of 411 tests (low-level
+database helpers) are not linked to a requirement.
+
+### Test suite overview (411 tests, all passing)
 
 | File | Focus | Techniques |
 |---|---|---|
@@ -363,9 +412,11 @@ selected test passes. Coverage is only meaningful for the full run.
 | `test_can_gateway.py` | alive-counter sequences (wrap, replay, lost frames, resync), rejected frames never trigger an access check, bus-off handling | virtual bus, mocked controller |
 | `test_can_integration.py` | request → real system → response on the bus, audit log matches bus answer, CRITICAL escalation on the bus, replay protection, **response time of a threaded ECU**, ASC trace | `BodyEcuTester` node (like a CANoe test module) |
 | `test_can_demo.py` | CAN demo end-to-end, trace content | `can.ASCReader` |
+| `test_reqtrace.py` | the traceability tool: spec parsing, status rules, HTML escaping, and the plugin on small sample projects (failures in setup/call/teardown, skipped and deselected tests, typos, missing files) | `pytester` |
 
-Markers (`pytest.ini`): `unit`, `integration`, `negative`, `dashboard`, `can`.
-Counts per marker (one test can carry several markers): unit 297 · negative 117 · can 134 ·
+Markers (`pytest.ini`): `unit`, `integration`, `negative`, `dashboard`, `can`, plus
+`requirement(...)` for traceability.
+Counts per marker (one test can carry several markers): unit 349 · negative 129 · can 134 ·
 integration 34 · dashboard 9.
 
 **Test engineering practices used**
@@ -395,13 +446,15 @@ Every `python -m pytest` run writes:
 
 | Report | Path |
 |---|---|
+| Requirements traceability (HTML + JSON) | `reports/traceability.html`, `reports/traceability.json` |
 | HTML test report (self-contained) | `reports/test_report.html` |
 | HTML coverage report | `reports/coverage/index.html` |
 | Coverage XML (Cobertura, for CI tools) | `reports/coverage.xml` |
 | JUnit XML (for CI tools / Jenkins / GitLab) | `reports/junit.xml` |
 | Coverage summary with missing lines | terminal |
 
-**Current result:** 359 passed, **100 % statement and branch coverage** of `src/autoguard`.
+**Current result:** 411 passed, all 34 requirements PASSED, **100 % statement and branch
+coverage** of `src/autoguard` and `src/reqtrace`.
 The build fails if coverage drops below 90 % (`fail_under` in `pyproject.toml`).
 
 Notes on what the coverage number means:
@@ -424,10 +477,11 @@ and the **Actions** tab). It needs no secrets. On every run it will:
 1. run on every push to `main`, on every pull request, and on manual dispatch;
 2. test on **Python 3.11, 3.12 and 3.13** (matrix);
 3. install `requirements.txt` (with pip caching);
-4. run `python -m pytest`, which **fails the job on any failing test or coverage < 90 %**;
+4. run `python -m pytest`, which **fails the job on any failing test, any requirement
+   without a test, or coverage < 90 %**;
 5. run the CLI demo and the CAN demo as smoke tests;
-6. upload `reports/` (HTML report, coverage, JUnit XML, CAN trace) as a build artifact, also
-   when tests fail.
+6. upload `reports/` (traceability report, HTML test report, coverage, JUnit XML, CAN trace)
+   as a build artifact, also when tests fail.
 
 ---
 

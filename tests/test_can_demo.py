@@ -13,6 +13,7 @@ from autoguard.can_codec import REQUEST_FRAME_ID, STATUS_FRAME_ID
 pytestmark = [pytest.mark.integration, pytest.mark.can]
 
 
+@pytest.mark.requirement("REQ-UI-03", "REQ-CAN-06")
 def test_can_demo_runs_and_writes_trace(tmp_path: Path, capsys) -> None:
     trace = tmp_path / "trace.asc"
 
@@ -30,6 +31,7 @@ def test_can_demo_runs_and_writes_trace(tmp_path: Path, capsys) -> None:
     assert ids.count(STATUS_FRAME_ID) == 8
 
 
+@pytest.mark.requirement("REQ-UI-03", "REQ-CFG-01")
 def test_can_demo_reports_corrupted_config(tmp_path: Path, capsys) -> None:
     config = tmp_path / "bad.json"
     config.write_text("{ broken")

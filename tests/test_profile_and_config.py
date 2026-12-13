@@ -17,6 +17,7 @@ pytestmark = pytest.mark.unit
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.requirement("REQ-PRF-02")
 class TestProfileValidation:
     @pytest.mark.parametrize(
         "profile",
@@ -53,6 +54,7 @@ class TestProfileValidation:
 
 
 class TestProfileManager:
+    @pytest.mark.requirement("REQ-PRF-01")
     def test_apply_profile_sets_current_settings(self, clock) -> None:
         manager = ProfileManager(clock)
         driver = Driver("ALICE-01", "Alice", True, DriverProfile(35, -5, 21.5))
@@ -67,6 +69,7 @@ class TestProfileManager:
         )
         assert settings.applied_at == clock.now
 
+    @pytest.mark.requirement("REQ-PRF-02")
     def test_invalid_profile_keeps_previous_settings(self, clock) -> None:
         manager = ProfileManager(clock)
         previous = manager.apply_profile(Driver("ALICE-01", "Alice"))
@@ -74,6 +77,7 @@ class TestProfileManager:
             manager.apply_profile(Driver("BAD-01", "Bad", True, DriverProfile(seat_position=999)))
         assert manager.current_settings == previous
 
+    @pytest.mark.requirement("REQ-PRF-01")
     def test_reset(self) -> None:
         manager = ProfileManager()
         manager.apply_profile(Driver("ALICE-01", "Alice"))
@@ -82,19 +86,23 @@ class TestProfileManager:
 
 
 class TestConfig:
+    @pytest.mark.requirement("REQ-CFG-02")
     def test_defaults(self) -> None:
         assert load_config(None) == AutoGuardConfig()
 
+    @pytest.mark.requirement("REQ-CFG-02")
     def test_shipped_config_file_is_valid(self) -> None:
         config = load_config(PROJECT_ROOT / "config" / "default_config.json")
         assert config.min_confidence == 0.8
 
+    @pytest.mark.requirement("REQ-CFG-02")
     def test_load_custom_values(self, tmp_path: Path) -> None:
         path = tmp_path / "cfg.json"
         path.write_text(json.dumps({"min_confidence": 0.9, "repeated_attempt_threshold": 5}))
         config = load_config(path)
         assert (config.min_confidence, config.repeated_attempt_threshold) == (0.9, 5)
 
+    @pytest.mark.requirement("REQ-CFG-01")
     def test_missing_file(self, tmp_path: Path) -> None:
         with pytest.raises(ConfigurationError, match="cannot read"):
             load_config(tmp_path / "missing.json")
@@ -104,6 +112,7 @@ class TestConfig:
         ['{"min_confidence": 0.8', "not json at all", "", '{"min_confidence": 0.8,}'],
         ids=["truncated", "garbage", "empty", "trailing-comma"],
     )
+    @pytest.mark.requirement("REQ-CFG-01")
     def test_corrupted_file(self, tmp_path: Path, content: str) -> None:
         path = tmp_path / "cfg.json"
         path.write_text(content)
@@ -124,6 +133,7 @@ class TestConfig:
             ({"repeated_attempt_threshold": False}, "positive integer"),
         ],
     )
+    @pytest.mark.requirement("REQ-CFG-01")
     def test_invalid_values(self, raw, message) -> None:
         with pytest.raises(ConfigurationError, match=message):
             config_from_dict(raw)

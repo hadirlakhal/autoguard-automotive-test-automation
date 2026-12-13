@@ -18,6 +18,7 @@ pytestmark = pytest.mark.unit
 NOW = datetime(2026, 1, 15, 8, 0, tzinfo=timezone.utc)
 
 
+@pytest.mark.requirement("REQ-SIM-01")
 class TestSimulatedCamera:
     def test_default_scenario_is_unknown_person(self, camera: SimulatedCamera) -> None:
         frame = camera.capture()
@@ -34,18 +35,21 @@ class TestSimulatedCamera:
         assert frame.captured_at == clock.now
         assert frame.camera_id == camera.camera_id
 
+    @pytest.mark.requirement("REQ-ACC-04")
     def test_low_confidence_scenario(self, camera: SimulatedCamera) -> None:
         camera.present_low_confidence("ALICE-01")
         frame = camera.capture()
         assert camera.scenario is CameraScenario.LOW_CONFIDENCE
         assert frame.confidence < 0.8
 
+    @pytest.mark.requirement("REQ-SAF-01")
     def test_disconnected_camera_raises(self, camera: SimulatedCamera) -> None:
         camera.disconnect()
         assert camera.status() is CameraStatus.DISCONNECTED
         with pytest.raises(CameraDisconnectedError):
             camera.capture()
 
+    @pytest.mark.requirement("REQ-SAF-02")
     def test_corrupted_camera_returns_invalid_values(self, camera: SimulatedCamera) -> None:
         camera.inject_corrupted_data()
         frame = camera.capture()
@@ -87,6 +91,7 @@ class TestSimulatedCamera:
             camera.apply_scenario(scenario)
 
 
+@pytest.mark.requirement("REQ-SAF-02")
 class TestFrameValidation:
     """The camera is an untrusted input: every frame is validated."""
 
@@ -128,14 +133,17 @@ class TestIdentification:
         driver_manager.register_driver("ALICE-01", "Alice")
         return DriverIdentifier(driver_manager, min_confidence=0.8)
 
+    @pytest.mark.requirement("REQ-ACC-01")
     def test_enrolled_identity_is_resolved(self, identifier) -> None:
         result = identifier.identify(CameraFrame("ALICE-01", 0.95, NOW))
         assert result.driver is not None and result.driver.name == "Alice"
 
+    @pytest.mark.requirement("REQ-ACC-03")
     def test_no_face_match(self, identifier) -> None:
         result = identifier.identify(CameraFrame(None, 0.0, NOW))
         assert result.driver is None and result.reason == "no matching face"
 
+    @pytest.mark.requirement("REQ-ACC-03")
     def test_not_enrolled(self, identifier) -> None:
         result = identifier.identify(CameraFrame("STRANGER-99", 0.95, NOW))
         assert result.driver is None and result.reason == "identity not enrolled"
@@ -143,6 +151,7 @@ class TestIdentification:
     @pytest.mark.parametrize(
         ("confidence", "identified"), [(0.79, False), (0.80, True), (0.81, True)]
     )
+    @pytest.mark.requirement("REQ-ACC-04")
     def test_confidence_threshold_boundary(self, identifier, confidence, identified) -> None:
         result = identifier.identify(CameraFrame("ALICE-01", confidence, NOW))
         assert (result.driver is not None) is identified

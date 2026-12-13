@@ -40,6 +40,7 @@ def _corrupt(data: bytes, index: int, mask: int = 0x01) -> bytes:
     return bytes(changed)
 
 
+@pytest.mark.requirement("REQ-CAN-02")
 class TestCrc:
     def test_standard_check_value(self) -> None:
         """Reference value of CRC-8/SAE-J1850 for the ASCII string '123456789'."""
@@ -54,6 +55,7 @@ class TestCrc:
         assert frame_checksum(STATUS_FRAME_ID, payload) != frame_checksum(REQUEST_FRAME_ID, payload)
 
 
+@pytest.mark.requirement("REQ-CAN-01")
 class TestDbcDefinition:
     def test_messages_match_constants(self, codec: AccessCanCodec) -> None:
         status = codec.database.get_message_by_frame_id(STATUS_FRAME_ID)
@@ -81,6 +83,7 @@ class TestDbcDefinition:
         assert AccessCanCodec(text).database.get_message_by_name("AG_AccessStatus")
 
 
+@pytest.mark.requirement("REQ-CAN-01")
 class TestStatusFrame:
     @pytest.mark.parametrize("status", list(AccessStatus))
     def test_round_trip_every_status(self, codec: AccessCanCodec, status: AccessStatus) -> None:
@@ -112,12 +115,14 @@ class TestStatusFrame:
         assert data.hex(" ").upper() == "DD 03 09 23 FB 2B 00 00"
 
     @pytest.mark.parametrize("counter", [-1, 16])
+    @pytest.mark.requirement("REQ-CAN-03")
     def test_alive_counter_range(self, codec: AccessCanCodec, counter: int) -> None:
         with pytest.raises(ValueError, match="alive counter"):
             codec.encode_status(_result(AccessStatus.ACCESS_DENIED), counter)
 
 
 @pytest.mark.negative
+@pytest.mark.requirement("REQ-CAN-02")
 class TestStatusFrameValidation:
     @pytest.mark.parametrize("bit", range(8 * FRAME_LENGTH))
     def test_every_single_bit_flip_is_detected(self, codec: AccessCanCodec, bit: int) -> None:
@@ -155,14 +160,17 @@ class TestStatusFrameValidation:
 
 class TestRequestFrame:
     @pytest.mark.parametrize("counter", [0, 7, 15])
+    @pytest.mark.requirement("REQ-CAN-01", "REQ-CAN-03")
     def test_round_trip(self, codec: AccessCanCodec, counter: int) -> None:
         request = codec.decode_request(codec.encode_request(counter))
         assert (request.request_type, request.alive_counter) == (1, counter)
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_unsupported_request_type(self, codec: AccessCanCodec) -> None:
         with pytest.raises(CanFrameError, match="RequestType 0"):
             codec.decode_request(codec.encode_request(0, request_type=0))
 
+    @pytest.mark.requirement("REQ-CAN-02")
     def test_corrupted_request(self, codec: AccessCanCodec) -> None:
         with pytest.raises(CanFrameError, match="checksum"):
             codec.decode_request(_corrupt(codec.encode_request(0), 1))

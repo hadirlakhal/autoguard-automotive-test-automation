@@ -79,6 +79,7 @@ def controller(mocks) -> VehicleAccessController:
 
 
 class TestDecisions:
+    @pytest.mark.requirement("REQ-ACC-01", "REQ-PRF-01")
     def test_authorized_driver_is_granted(self, controller, mocks) -> None:
         result = controller.request_access()
 
@@ -90,6 +91,7 @@ class TestDecisions:
         assert result.warnings == ()
         mocks["identifier"].identify.assert_called_once_with(FRAME)
 
+    @pytest.mark.requirement("REQ-LOG-01", "REQ-NOT-01")
     def test_granted_access_is_logged_but_not_notified(self, controller, mocks) -> None:
         result = controller.request_access()
 
@@ -99,6 +101,7 @@ class TestDecisions:
         mocks["notifications"].send.assert_not_called()
         assert (result.event_id, result.notification_id, result.alert_severity) == (42, None, None)
 
+    @pytest.mark.requirement("REQ-ACC-02", "REQ-NOT-01")
     def test_unauthorized_driver_is_denied_and_owner_notified(self, controller, mocks) -> None:
         mocks["identifier"].identify.return_value = Identification("BOB-02", 0.95, BOB)
 
@@ -111,6 +114,7 @@ class TestDecisions:
         assert (alert.severity, event_id) == (Severity.WARNING, 42)
         assert result.notification_id == 7
 
+    @pytest.mark.requirement("REQ-ACC-03")
     def test_unknown_driver_is_denied(self, controller, mocks) -> None:
         mocks["identifier"].identify.return_value = Identification(
             "STRANGER-99", 0.95, None, "identity not enrolled"
@@ -120,6 +124,7 @@ class TestDecisions:
         assert "identity not enrolled" in result.message
         assert result.driver_name is None
 
+    @pytest.mark.requirement("REQ-NOT-02")
     def test_third_unauthorized_attempt_escalates_to_critical(self, controller, mocks) -> None:
         mocks["identifier"].identify.return_value = Identification(None, 0.0, None, "no match")
         mocks["events"].recent_unauthorized_count.return_value = 3
@@ -130,6 +135,7 @@ class TestDecisions:
         assert alert.severity is Severity.CRITICAL
         mocks["events"].recent_unauthorized_count.assert_called_once_with(NOW)
 
+    @pytest.mark.requirement("REQ-PRF-01")
     def test_denial_clears_previously_applied_profile(self, controller, mocks) -> None:
         controller.request_access()  # Alice granted
         mocks["identifier"].identify.return_value = Identification("BOB-02", 0.95, BOB)
@@ -150,6 +156,7 @@ class TestFailSafe:
             (OSError("usb reset"), AccessStatus.SYSTEM_ERROR),
         ],
     )
+    @pytest.mark.requirement("REQ-SAF-01")
     def test_camera_failures(self, controller, mocks, failure, expected) -> None:
         mocks["camera"].capture.side_effect = failure
 
@@ -170,18 +177,21 @@ class TestFailSafe:
             (ZeroDivisionError("bug"), AccessStatus.SYSTEM_ERROR),
         ],
     )
+    @pytest.mark.requirement("REQ-SAF-02", "REQ-SAF-03")
     def test_identification_failures(self, controller, mocks, failure, expected) -> None:
         mocks["identifier"].identify.side_effect = failure
         result = controller.request_access()
         assert result.status is expected
         assert result.access_granted is False
 
+    @pytest.mark.requirement("REQ-SAF-03")
     def test_unexpected_error_message_names_exception(self, controller, mocks) -> None:
         mocks["camera"].capture.side_effect = ValueError("boom")
         assert "ValueError: boom" in controller.request_access().message
 
 
 @pytest.mark.negative
+@pytest.mark.requirement("REQ-SAF-04")
 class TestPostDecisionFailures:
     """Failures after the decision produce warnings but never change it."""
 
@@ -249,6 +259,7 @@ class TestPostDecisionFailures:
         assert len(result.warnings) == 3
 
 
+@pytest.mark.requirement("REQ-LOG-01")
 def test_pipeline_call_order(controller, mocks) -> None:
     """Camera -> identification -> event -> notification, in that order."""
     manager = MagicMock()

@@ -57,6 +57,7 @@ def _assert_audited(system: AutoGuardSystem, result) -> None:
     ids=["authorized", "unauthorized", "not-enrolled", "no-face-match", "low-confidence",
          "camera-disconnected", "corrupted-data"],
 )
+@pytest.mark.requirement("REQ-ACC-01", "REQ-ACC-02", "REQ-ACC-03", "REQ-ACC-04", "REQ-SAF-01", "REQ-SAF-02", "REQ-LOG-01", "REQ-NOT-01")
 def test_full_pipeline_scenarios(
     enrolled_system: AutoGuardSystem, setup, expected_status, expected_alert
 ) -> None:
@@ -75,6 +76,7 @@ def test_full_pipeline_scenarios(
         assert [n.title for n in notifications] == [expected_alert]
 
 
+@pytest.mark.requirement("REQ-PRF-01")
 def test_granted_access_applies_driver_profile(enrolled_system: AutoGuardSystem) -> None:
     enrolled_system.camera.present_person(AUTHORIZED_ID)
 
@@ -91,6 +93,7 @@ def test_granted_access_applies_driver_profile(enrolled_system: AutoGuardSystem)
     assert settings.climate_temperature_c == 21.5
 
 
+@pytest.mark.requirement("REQ-NOT-02")
 class TestRepeatedUnauthorizedAttempts:
     def test_escalation_on_third_attempt(self, enrolled_system: AutoGuardSystem, clock) -> None:
         enrolled_system.camera.present_person(UNAUTHORIZED_ID)
@@ -140,6 +143,7 @@ class TestRepeatedUnauthorizedAttempts:
 
 
 class TestDriverLifecycle:
+    @pytest.mark.requirement("REQ-DRV-04", "REQ-ACC-02")
     def test_revoking_authorization_takes_effect_immediately(
         self, enrolled_system: AutoGuardSystem
     ) -> None:
@@ -150,11 +154,13 @@ class TestDriverLifecycle:
 
         assert enrolled_system.controller.request_access().status is AccessStatus.ACCESS_DENIED
 
+    @pytest.mark.requirement("REQ-DRV-04", "REQ-ACC-01")
     def test_granting_authorization(self, enrolled_system: AutoGuardSystem) -> None:
         enrolled_system.drivers.update_driver(UNAUTHORIZED_ID, authorized=True)
         enrolled_system.camera.present_person(UNAUTHORIZED_ID)
         assert enrolled_system.controller.request_access().access_granted
 
+    @pytest.mark.requirement("REQ-DRV-04", "REQ-ACC-03", "REQ-LOG-01")
     def test_removed_driver_becomes_unknown_but_history_is_kept(
         self, enrolled_system: AutoGuardSystem
     ) -> None:
@@ -167,6 +173,7 @@ class TestDriverLifecycle:
         statuses = [e.status for e in enrolled_system.events.get_history()]
         assert statuses == [AccessStatus.UNKNOWN_DRIVER, AccessStatus.ACCESS_GRANTED]
 
+    @pytest.mark.requirement("REQ-DRV-01", "REQ-ACC-01")
     def test_newly_registered_driver_is_recognised(self, system: AutoGuardSystem) -> None:
         system.camera.present_person("CARL-03")
         assert system.controller.request_access().status is AccessStatus.UNKNOWN_DRIVER
@@ -174,6 +181,7 @@ class TestDriverLifecycle:
         assert system.controller.request_access().access_granted
 
 
+@pytest.mark.requirement("REQ-PER-01")
 def test_state_persists_across_restart(db_path, clock, enrolled_system: AutoGuardSystem) -> None:
     """Simulates a vehicle restart: a new system instance on the same file."""
     enrolled_system.camera.present_person(UNAUTHORIZED_ID)
@@ -186,6 +194,7 @@ def test_state_persists_across_restart(db_path, clock, enrolled_system: AutoGuar
     assert restarted.notifications.unread_count() == 1
 
 
+@pytest.mark.requirement("REQ-ACC-04", "REQ-CFG-02")
 def test_custom_config_threshold_is_respected(db_path, clock) -> None:
     config = AutoGuardConfig(min_confidence=0.99, repeated_attempt_threshold=1)
     system = build_system(db_path, config, clock=clock)

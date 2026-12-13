@@ -16,6 +16,7 @@ pytestmark = pytest.mark.unit
 
 
 class TestRegistration:
+    @pytest.mark.requirement("REQ-DRV-01")
     def test_register_driver_stores_all_fields(self, driver_manager: DriverManager) -> None:
         profile = DriverProfile(seat_position=40, mirror_angle=3, climate_temperature_c=22.0)
 
@@ -24,20 +25,24 @@ class TestRegistration:
         assert created == Driver("ALICE-01", "Alice", True, profile)
         assert driver_manager.get_driver("ALICE-01") == created
 
+    @pytest.mark.requirement("REQ-DRV-01")
     def test_register_uses_default_profile(self, driver_manager: DriverManager) -> None:
         driver = driver_manager.register_driver("ALICE-01", "Alice")
         assert driver.profile == DriverProfile()
         assert driver.authorized is True
 
+    @pytest.mark.requirement("REQ-DRV-01")
     def test_register_strips_whitespace_from_name(self, driver_manager: DriverManager) -> None:
         assert driver_manager.register_driver("ALICE-01", "  Alice  ").name == "Alice"
 
+    @pytest.mark.requirement("REQ-DRV-03")
     def test_duplicate_id_is_rejected(self, driver_manager: DriverManager) -> None:
         driver_manager.register_driver("ALICE-01", "Alice")
         with pytest.raises(DuplicateDriverError, match="already registered"):
             driver_manager.register_driver("ALICE-01", "Another Alice")
         assert driver_manager.count() == 1
 
+    @pytest.mark.requirement("REQ-DRV-01")
     def test_list_and_count(self, driver_manager: DriverManager) -> None:
         driver_manager.register_driver("ZOE-03", "Zoe")
         driver_manager.register_driver("ALICE-01", "Alice")
@@ -45,6 +50,7 @@ class TestRegistration:
         assert driver_manager.count() == 2
 
 
+@pytest.mark.requirement("REQ-DRV-02")
 class TestInputValidation:
     @pytest.mark.parametrize(
         "driver_id",
@@ -68,11 +74,13 @@ class TestInputValidation:
         with pytest.raises(ValidationError, match="authorized"):
             driver_manager.register_driver("ALICE-01", "Alice", authorized)
 
+    @pytest.mark.requirement("REQ-PRF-02")
     def test_invalid_profile_is_rejected(self, driver_manager: DriverManager) -> None:
         with pytest.raises(ValidationError, match="seat_position"):
             driver_manager.register_driver("ALICE-01", "Alice", True, DriverProfile(seat_position=150))
 
 
+@pytest.mark.requirement("REQ-DRV-04")
 class TestUpdate:
     def test_update_name_keeps_other_fields(self, driver_manager: DriverManager) -> None:
         original = driver_manager.register_driver("ALICE-01", "Alice", True)
@@ -103,6 +111,7 @@ class TestUpdate:
         with pytest.raises(ValidationError, match="without any field"):
             driver_manager.update_driver("ALICE-01")
 
+    @pytest.mark.requirement("REQ-DRV-02")
     def test_update_with_invalid_value_keeps_stored_record(
         self, driver_manager: DriverManager
     ) -> None:
@@ -112,6 +121,7 @@ class TestUpdate:
         assert driver_manager.get_driver("ALICE-01") == original
 
 
+@pytest.mark.requirement("REQ-DRV-04")
 class TestRemoval:
     def test_remove_driver(self, driver_manager: DriverManager) -> None:
         driver_manager.register_driver("ALICE-01", "Alice")
