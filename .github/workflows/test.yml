@@ -1,5 +1,5 @@
-# AutoGuard CI - prepared locally; it becomes active once the project is
-# pushed to a GitHub repository. No secrets or remote configuration needed.
+# AutoGuard CI - runs the full test suite and both demos on every push to main
+# and on every pull request. No secrets or remote configuration needed.
 name: Tests
 
 on:

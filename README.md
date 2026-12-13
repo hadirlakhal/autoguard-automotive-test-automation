@@ -181,7 +181,7 @@ Design choices:
 ### Project structure
 
 ```
-AUTOGUARD/
+autoguard-automotive-test-automation/
 ├── src/autoguard/
 │   ├── models.py               # dataclasses & enums (AccessStatus, Driver, CameraFrame, …)
 │   ├── exceptions.py           # exception hierarchy
@@ -213,8 +213,8 @@ AUTOGUARD/
 ```
 
 `camera_webcam.py` and `face_detector.py` from the original plan were **deliberately not
-created**. They belong to Phase 2, and an untested placeholder would suggest a feature that
-does not exist. A real webcam would be added as a new subclass of `Camera`; the controller
+created**. They belong to a later phase (see *Planned*), and an untested placeholder would
+suggest a feature that does not exist. A real webcam would be added as a new subclass of `Camera`; the controller
 would not need to change.
 
 ---
@@ -232,21 +232,36 @@ The access-control core uses **only the Python standard library**. The CAN modul
 
 ## 5. Installation
 
-Requirements: Python ≥ 3.11.
+Requirements: Python ≥ 3.11 and Git.
 
-**Windows (PowerShell)**
+**1. Get the code**
+
+```bash
+git clone https://github.com/hadirlakhal/autoguard-automotive-test-automation.git
+cd autoguard-automotive-test-automation
+```
+
+(Or use **Code → Download ZIP** on GitHub, unzip it, and open a terminal in the unzipped
+folder. That folder is usually named `autoguard-automotive-test-automation-main`.)
+
+**2. Create a virtual environment and install the dependencies**
+
+Run these commands inside the project folder.
+
+*Windows (PowerShell)*
 
 ```powershell
-cd AUTOGUARD
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-**Linux / macOS**
+If PowerShell reports that running scripts is disabled, run
+`Set-ExecutionPolicy -Scope Process Bypass` first. This applies only to the current window.
+
+*Linux / macOS*
 
 ```bash
-cd AUTOGUARD
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -317,11 +332,11 @@ Set `AUTOGUARD_DB=<path>` to point the dashboard at a different database file.
 ## 7. Automated tests
 
 ```bash
-python -m pytest                      # all tests + coverage + HTML report + JUnit XML
-python -m pytest -m integration --no-cov       # only end-to-end pipeline tests
-python -m pytest -m negative --no-cov          # only error-handling / edge-case tests
-python -m pytest -m can --no-cov               # only CAN bus tests
-python -m pytest -m "not dashboard" --no-cov   # skip the (slower) Streamlit UI tests
+python -m pytest                                # all tests + coverage + HTML report + JUnit XML
+python -m pytest -m integration --no-cov        # only end-to-end pipeline tests
+python -m pytest -m negative --no-cov           # only error-handling / edge-case tests
+python -m pytest -m can --no-cov                # only CAN bus tests
+python -m pytest -m "not dashboard" --no-cov    # skip the (slower) Streamlit UI tests
 python -m pytest tests/test_vehicle_controller.py -v --no-cov
 ```
 

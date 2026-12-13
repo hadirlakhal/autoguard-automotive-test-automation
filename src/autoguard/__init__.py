@@ -10,4 +10,4 @@ Public entry points:
 from autoguard.models import AccessResult, AccessStatus, Driver, DriverProfile, Severity
 
 __all__ = ["AccessResult", "AccessStatus", "Driver", "DriverProfile", "Severity"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
