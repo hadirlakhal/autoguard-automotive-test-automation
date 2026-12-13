@@ -97,7 +97,7 @@ class TestDecisions:
             AccessStatus.ACCESS_GRANTED, "ALICE-01", "Welcome, Alice", NOW
         )
         mocks["notifications"].send.assert_not_called()
-        assert (result.event_id, result.notification_id) == (42, None)
+        assert (result.event_id, result.notification_id, result.alert_severity) == (42, None, None)
 
     def test_unauthorized_driver_is_denied_and_owner_notified(self, controller, mocks) -> None:
         mocks["identifier"].identify.return_value = Identification("BOB-02", 0.95, BOB)
@@ -223,6 +223,7 @@ class TestPostDecisionFailures:
 
         assert result.status is AccessStatus.ACCESS_DENIED
         assert result.notification_id is None
+        assert result.alert_severity is Severity.WARNING  # alert was due, delivery failed
         assert result.event_id == 42  # the event is still recorded
         assert any("owner notification failed" in w for w in result.warnings)
 

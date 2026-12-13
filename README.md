@@ -12,13 +12,14 @@ The project has two parts:
 
 | Part | Content |
 |------|---------|
-| **A – Authentication system** | Driver management, simulated camera, identification, fail-safe access controller, security event log, owner notifications, simulated driver profiles, Streamlit dashboard, CLI demo |
-| **B – Test framework** | 225 automated tests (unit, integration, negative/edge cases, dashboard UI), mocking, fixtures, parametrization, HTML test report, coverage report, JUnit XML, CI workflow |
+| **A – Authentication system** | Driver management, simulated camera, identification, fail-safe access controller, security event log, owner notifications, simulated driver profiles, **CAN bus interface (DBC, CRC, alive counter)**, Streamlit dashboard, CLI and CAN demos |
+| **B – Test framework** | 359 automated tests (unit, integration, negative/edge cases, CAN bus, dashboard UI), mocking, fixtures, parametrization, fault injection, HTML test report, coverage report, JUnit XML, CI workflow |
 
 > **Honesty note:** AutoGuard does **not** perform facial recognition or any image processing.
 > The camera simulator directly reports an identity *as if* a recognition algorithm had
 > produced it. Vehicle settings (seat, mirror, climate) are simulated as well; no real vehicle
-> hardware is controlled.
+> hardware is controlled. CAN communication runs on a **virtual bus** (python-can); it has not
+> been tested with real CAN hardware or with Vector tools.
 
 ---
 
@@ -59,16 +60,29 @@ Because this is safety- and security-relevant software, the project focuses on t
 | Automated test suite, HTML report, coverage report, JUnit XML | `tests/`, `pytest.ini` |
 | GitHub Actions CI on Python 3.11 / 3.12 / 3.13 | `.github/workflows/test.yml` |
 
-### Planned (Phase 2 – not implemented)
+### Implemented (Phase 2 – CAN bus simulation)
+
+| Feature | Where |
+|---|---|
+| CAN message definitions in **Vector DBC format** (`AG_AccessRequest` 0x3A1, `AG_AccessStatus` 0x3A0) | `src/autoguard/autoguard.dbc` |
+| DBC-based encoding/decoding with `cantools` | `can_codec.py` |
+| **E2E protection**, similar to AUTOSAR E2E: CRC-8 SAE J1850 checksum (covers the frame ID) and a 4-bit alive counter | `can_codec.py` |
+| Gateway (the "AutoGuard ECU" on the bus): receives requests, validates them, runs the access check, publishes the decision | `can_gateway.py` |
+| Rejection of corrupted, wrong-length, remote, masqueraded and **replayed** frames, without starting an access check | `can_gateway.py` |
+| Bus traffic recorded as an **ASC trace** (Vector ASCII log format) | `can_demo.py` |
+| CAN demo on a virtual bus with three nodes (ECU, Body ECU, logger) and fault injection | `can_demo.py` |
+| Dashboard shows the CAN frame (raw bytes + decoded signals) for each attempt | `app/dashboard.py` |
+
+### Planned (not implemented)
 
 * Real webcam capture behind the existing `Camera` interface
 * Face detection and, possibly, facial recognition (e.g. OpenCV / dedicated models)
 * Liveness detection (photo/video spoofing protection) and stronger security
 * Push/e-mail notification channels in addition to the in-app alerts
-* Automotive integration: CAN communication, and test integration with **Vector CANoe / CANape**,
-  model-based testing with **TPT**, and **Hardware-in-the-Loop (HiL)** test benches
+* Testing with **Vector CANoe / CANape** and real CAN hardware, model-based testing with
+  **TPT**, and **Hardware-in-the-Loop (HiL)** test benches
 
-None of the Phase 2 items exist in the code today.
+None of the planned items exist in the code today.
 
 ---
 
@@ -125,6 +139,45 @@ None of the Phase 2 items exist in the code today.
 * **Unauthorized vs. unknown.** *Unauthorized* = enrolled but not permitted (e.g. revoked
   permission). *Unknown* = not enrolled, no match, or a match that is not confident enough.
 
+### CAN bus interface (Phase 2)
+
+```
+ Body ECU (tester)                      AutoGuard ECU (AccessCanGateway)
+ ─────────────────                      ────────────────────────────────
+ AG_AccessRequest 0x3A1  ── CAN bus ──▶ 1. check ID, frame type, length
+   RequestType = ACCESS_CHECK           2. check CRC-8 (corruption, masquerade)
+   AliveCounter, Checksum               3. check alive counter (replay, lost frames)
+                                        4. controller.request_access()
+ AG_AccessStatus  0x3A0  ◀── CAN bus ── 5. publish decision
+   AccessStatus, VehicleUnlock, AlertLevel, ProfileValid,
+   SeatPosition, MirrorAngle, ClimateTemperature, AliveCounter, Checksum
+```
+
+| Byte | AG_AccessStatus content |
+|---|---|
+| 0 | Checksum: CRC-8 SAE J1850 over the frame ID (2 bytes) + bytes 1..7 |
+| 1 | AliveCounter (bits 0–3), AccessStatus (bits 4–7) |
+| 2 | VehicleUnlock (bit 0), AlertLevel (bits 1–2), ProfileValid (bit 3) |
+| 3 | SeatPosition (0–100 %) |
+| 4 | MirrorAngle (signed, −30…30°) |
+| 5 | ClimateTemperature (0.5 °C per bit) |
+| 6–7 | reserved |
+
+Design choices:
+
+* **Invalid frames are dropped, not answered.** Invalid frames are counted in
+  `GatewayStatistics`. This matches common automotive practice: a receiver must never act on
+  untrusted data.
+* **The checksum includes the frame ID.** A valid payload sent under the wrong identifier
+  (masquerading) is detected.
+* **Alive counter.** `REPEATED` (same counter again, e.g. a replay attack) stays rejected.
+  After `WRONG_SEQUENCE` (too many lost frames) the monitor re-synchronises, so the next
+  correct frame is accepted again.
+* **Consistency check.** The decoder rejects a frame whose `VehicleUnlock` bit contradicts its
+  `AccessStatus`, even if the checksum is valid.
+* **The codec is pure** (bytes in, objects out). It is unit-tested without any bus. The gateway
+  works with any `python-can` bus object.
+
 ### Project structure
 
 ```
@@ -142,12 +195,16 @@ AUTOGUARD/
 │   ├── event_manager.py        # security log, statistics, repeated-attempt counter
 │   ├── notification_manager.py # alert policy + in-app notifications
 │   ├── vehicle_controller.py   # the access pipeline (fail-safe)
-│   └── system.py               # composition root: build_system()
+│   ├── system.py               # composition root: build_system()
+│   ├── autoguard.dbc           # CAN message definitions (Vector DBC format)
+│   ├── can_codec.py            # DBC encode/decode, CRC-8, frame validation
+│   └── can_gateway.py          # AutoGuard ECU on the CAN bus, alive-counter monitor
 ├── app/dashboard.py            # Streamlit dashboard
 ├── main.py                     # CLI demo
-├── tests/                      # 225 automated tests (see section 6)
+├── can_demo.py                 # CAN bus demo (virtual bus, ASC trace, fault injection)
+├── tests/                      # 359 automated tests (see section 7)
 ├── config/default_config.json
-├── data/                       # SQLite databases created at runtime (git-ignored)
+├── data/                       # databases and traces created at runtime (git-ignored)
 ├── reports/                    # generated test & coverage reports (git-ignored)
 ├── .github/workflows/test.yml  # CI workflow (GitHub Actions)
 ├── pyproject.toml              # package metadata + coverage settings
@@ -166,9 +223,10 @@ would not need to change.
 
 Python 3.11+ (developed on 3.13) · SQLite (`sqlite3`, standard library) · Pytest ·
 pytest-cov / coverage.py · pytest-html · `unittest.mock` · Streamlit (+ its `AppTest` harness) ·
-GitHub Actions.
+**python-can** (virtual CAN bus, ASC logging) · **cantools** (DBC files) · GitHub Actions.
 
-The core package `src/autoguard` uses **only the Python standard library**.
+The access-control core uses **only the Python standard library**. The CAN modules
+(`can_codec.py`, `can_gateway.py`) additionally need `python-can` and `cantools`.
 
 ---
 
@@ -209,6 +267,33 @@ python main.py --keep             # keep previous attempts (watch the counters g
 python main.py --config config/default_config.json --db data/other.db
 ```
 
+**CAN bus demo**: runs the same 8 scenarios over a virtual CAN bus, then injects a corrupted
+frame and a replayed frame:
+
+```bash
+python can_demo.py                # trace written to data/can_trace.asc
+```
+
+Example output (shortened):
+
+```
+1. Owner sits in the driver seat
+   TX 0x3A1 AG_AccessRequest  8D 10 00 00 00 00 00 00
+   RX 0x3A0 AG_AccessStatus   88 00 09 28 FC 2A 00 00  -> ACCESS_GRANTED, UNLOCKED, alert=NONE, seat=40%, mirror=-4deg, climate=21.0C
+2. Registered but unauthorized driver
+   TX 0x3A1 AG_AccessRequest  D0 11 00 00 00 00 00 00
+   RX 0x3A0 AG_AccessStatus   B0 11 04 00 00 00 00 00  -> ACCESS_DENIED, LOCKED, alert=WARNING
+...
+A. Corrupted frame (one bit flipped during transmission)
+   -- no AG_AccessStatus (rejected: checksum mismatch: received 0x5F, expected 0xE6)
+B. Replay attack (last valid request sent again)
+   -- no AG_AccessStatus (rejected: alive counter 7: REPEATED)
+```
+
+The trace file uses the ASC format of Vector tools. Opening it in CANalyzer/CANoe together
+with `autoguard.dbc` should show the decoded signals, but this has **not been verified**,
+because no Vector license was available.
+
 **Dashboard**
 
 ```bash
@@ -223,6 +308,7 @@ Then open http://localhost:8501. Suggested demo:
 4. Simulate twice more with an unauthorized or unknown person → a **CRITICAL** "Repeated unauthorized access attempts" alert.
 5. Choose *Camera disconnected* → `CAMERA_ERROR`, access blocked.
 6. In **Driver management**, revoke or restore authorization, or register a new driver.
+7. Open **📡 CAN output** below the result to see the `AG_AccessStatus` frame for the last attempt.
 
 Set `AUTOGUARD_DB=<path>` to point the dashboard at a different database file.
 
@@ -232,13 +318,18 @@ Set `AUTOGUARD_DB=<path>` to point the dashboard at a different database file.
 
 ```bash
 python -m pytest                      # all tests + coverage + HTML report + JUnit XML
-python -m pytest -m integration       # only end-to-end pipeline tests
-python -m pytest -m negative          # only error-handling / edge-case tests
-python -m pytest -m "not dashboard"   # skip the (slower) Streamlit UI tests
-python -m pytest tests/test_vehicle_controller.py -v
+python -m pytest -m integration --no-cov       # only end-to-end pipeline tests
+python -m pytest -m negative --no-cov          # only error-handling / edge-case tests
+python -m pytest -m can --no-cov               # only CAN bus tests
+python -m pytest -m "not dashboard" --no-cov   # skip the (slower) Streamlit UI tests
+python -m pytest tests/test_vehicle_controller.py -v --no-cov
 ```
 
-### Test suite overview (225 tests, all passing)
+Use `--no-cov` when running only part of the suite. The 90 % coverage threshold is
+measured over the whole package, so a subset of the tests always "fails" it even when every
+selected test passes. Coverage is only meaningful for the full run.
+
+### Test suite overview (359 tests, all passing)
 
 | File | Focus | Techniques |
 |---|---|---|
@@ -252,9 +343,15 @@ python -m pytest tests/test_vehicle_controller.py -v
 | `test_integration.py` | **camera → identification → decision → result → event → notification** with real components | end-to-end, persistence checks, restart |
 | `test_edge_cases.py` | empty DB, junk camera output, DB lost at runtime, notification failure, unexpected exceptions, 25 repeated attempts, corrupted DB records | fault injection with `patch.object` |
 | `test_main.py` | CLI demo end-to-end, exit codes | `capsys` |
-| `test_dashboard.py` | dashboard renders, simulates attempts, forms, alerts | Streamlit `AppTest` (headless) |
+| `test_dashboard.py` | dashboard renders, simulates attempts, forms, alerts, CAN frame view | Streamlit `AppTest` (headless) |
+| `test_can_codec.py` | CRC reference value, DBC consistency, round trip for every status, pinned byte layout, **every single-bit flip detected (64 cases)**, forged frames | boundary values, fault injection |
+| `test_can_gateway.py` | alive-counter sequences (wrap, replay, lost frames, resync), rejected frames never trigger an access check, bus-off handling | virtual bus, mocked controller |
+| `test_can_integration.py` | request → real system → response on the bus, audit log matches bus answer, CRITICAL escalation on the bus, replay protection, **response time of a threaded ECU**, ASC trace | `BodyEcuTester` node (like a CANoe test module) |
+| `test_can_demo.py` | CAN demo end-to-end, trace content | `can.ASCReader` |
 
-Markers (`pytest.ini`): `unit`, `integration`, `negative`, `dashboard`.
+Markers (`pytest.ini`): `unit`, `integration`, `negative`, `dashboard`, `can`.
+Counts per marker (one test can carry several markers): unit 297 · negative 117 · can 134 ·
+integration 34 · dashboard 9.
 
 **Test engineering practices used**
 
@@ -266,6 +363,11 @@ Markers (`pytest.ini`): `unit`, `integration`, `negative`, `dashboard`.
   return values.
 * **Diagnosable failures**: descriptive test names, parametrize `ids`, a `match=` on every
   expected exception, and `filterwarnings = error` so that warnings are not silently ignored.
+* **Bus-level testing.** CAN tests talk to the system only through the bus, like a CANoe test
+  module talks to an ECU. Each test uses its own virtual channel, so there is no crosstalk.
+* **Stability.** The threaded and timing-based CAN tests were run 15 times in a row without a
+  failure. The response-time limit is deliberately generous so that it also holds on slower
+  CI machines.
 * **Tests found real bugs during development.** For example, the dashboard test
   `test_simulate_authorized_access` revealed that choosing a driver in the sidebar did not
   set the identity passed to the camera.
@@ -284,7 +386,7 @@ Every `python -m pytest` run writes:
 | JUnit XML (for CI tools / Jenkins / GitLab) | `reports/junit.xml` |
 | Coverage summary with missing lines | terminal |
 
-**Current result:** 225 passed, **100 % statement and branch coverage** of `src/autoguard`.
+**Current result:** 359 passed, **100 % statement and branch coverage** of `src/autoguard`.
 The build fails if coverage drops below 90 % (`fail_under` in `pyproject.toml`).
 
 Notes on what the coverage number means:
@@ -292,8 +394,8 @@ Notes on what the coverage number means:
 * Two defensive branches are excluded with `# pragma: no cover`, each with a comment
   explaining why: a concurrent-deletion race in `update_driver`, and an unreachable
   `None` check in the controller.
-* `main.py` and `app/dashboard.py` are not part of the measured package. They are verified by
-  the CLI and dashboard smoke tests instead.
+* `main.py`, `can_demo.py` and `app/dashboard.py` are not part of the measured package. They
+  are verified by the CLI, CAN demo and dashboard smoke tests instead.
 * Most tests exist because of a requirement or a failure mode, not to raise the percentage.
   100 % coverage does not mean bug-free.
 
@@ -308,8 +410,9 @@ and the **Actions** tab). It needs no secrets. On every run it will:
 2. test on **Python 3.11, 3.12 and 3.13** (matrix);
 3. install `requirements.txt` (with pip caching);
 4. run `python -m pytest`, which **fails the job on any failing test or coverage < 90 %**;
-5. run the CLI demo as a smoke test;
-6. upload `reports/` (HTML report, coverage, JUnit XML) as a build artifact, also when tests fail.
+5. run the CLI demo and the CAN demo as smoke tests;
+6. upload `reports/` (HTML report, coverage, JUnit XML, CAN trace) as a build artifact, also
+   when tests fail.
 
 ---
 
@@ -317,8 +420,11 @@ and the **Actions** tab). It needs no secrets. On every run it will:
 
 * **No real computer vision.** Identities come from the simulator; there is no webcam
   capture, face detection, recognition or anti-spoofing.
-* **No real vehicle integration.** There is no CAN or other bus communication, and the
-  vehicle settings are simulated.
+* **CAN on a virtual bus only.** The CAN interface runs on python-can's in-process virtual
+  bus. It has not been tested with real CAN hardware, with a real ECU, or with Vector tools.
+  The E2E protection is a simplified version inspired by AUTOSAR E2E. It is not a certified
+  implementation of an AUTOSAR profile, and it offers no cryptographic security (no SecOC).
+* **Vehicle settings are simulated.**
 * **Single-vehicle, single-user setup.** There is no authentication for the dashboard
   itself, and the database is not encrypted.
 * **Notifications are in-app only.** There are no push, SMS or e-mail notifications.
@@ -335,10 +441,14 @@ and the **Actions** tab). It needs no secrets. On every run it will:
 * **Configurable lockout** after repeated unauthorized attempts, with an owner override.
 * **Encrypted storage** and authentication for the dashboard.
 * **Automotive tool chain (planned, not implemented):**
-  * expose access decisions as CAN signals and test them with **Vector CANoe** (simulation /
-    test modules) and **CANape** (measurement);
+  * load `autoguard.dbc` into **Vector CANoe** and port the bus-level tests to CANoe test
+    modules; measure the signals with **CANape**;
+  * run the gateway on real CAN hardware (python-can supports Vector, PCAN and SocketCAN
+    interfaces) instead of the virtual bus;
   * model-based / time-based test cases with **TPT**;
   * run the same test scenarios on a **HiL** bench against a real ECU, reusing the
     scenario definitions from the simulator.
+* **Message authentication** (AUTOSAR SecOC-style MAC) against attackers who can compute
+  a valid CRC.
 * Property-based testing (Hypothesis) for frame validation, and mutation testing (mutmut)
   to measure how good the tests are beyond coverage.

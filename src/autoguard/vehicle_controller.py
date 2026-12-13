@@ -34,7 +34,7 @@ from autoguard.exceptions import (
     ValidationError,
 )
 from autoguard.identifier import DriverIdentifier, Identification
-from autoguard.models import AccessResult, AccessStatus, Driver, VehicleSettings
+from autoguard.models import AccessResult, AccessStatus, Driver, Severity, VehicleSettings
 from autoguard.notification_manager import NotificationManager, build_alert
 from autoguard.profile_manager import ProfileManager
 
@@ -92,7 +92,9 @@ class VehicleAccessController:
             self._profiles.reset()
 
         event_id = self._record_event(status, subject_id, message, timestamp, warnings)
-        notification_id = self._notify(status, subject_id, message, event_id, timestamp, warnings)
+        alert_severity, notification_id = self._notify(
+            status, subject_id, message, event_id, timestamp, warnings
+        )
 
         logger.info("access attempt: %s (%s) - %s", status.value, subject_id, message)
         return AccessResult(
@@ -104,6 +106,7 @@ class VehicleAccessController:
             applied_settings=settings,
             event_id=event_id,
             notification_id=notification_id,
+            alert_severity=alert_severity,
             warnings=tuple(warnings),
         )
 
@@ -192,7 +195,8 @@ class VehicleAccessController:
         event_id: int | None,
         timestamp: datetime,
         warnings: list[str],
-    ) -> int | None:
+    ) -> tuple[Severity | None, int | None]:
+        """Alert the owner if needed. Returns (alert severity, notification id)."""
         unauthorized_count = 0
         if status in UNAUTHORIZED_STATUSES:
             try:
@@ -205,10 +209,10 @@ class VehicleAccessController:
 
         alert = build_alert(status, subject_id, message, unauthorized_count, self._threshold)
         if alert is None:
-            return None
+            return None, None
         try:
-            return self._notifications.send(alert, event_id).notification_id
+            return alert.severity, self._notifications.send(alert, event_id).notification_id
         except NotificationError as exc:
             warnings.append(f"owner notification failed: {exc}")
             logger.error("owner notification failed: %s", exc)
-            return None
+            return alert.severity, None

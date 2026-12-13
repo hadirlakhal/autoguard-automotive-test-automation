@@ -132,6 +132,8 @@ class AccessResult:
         applied_settings: Simulated settings applied on ``ACCESS_GRANTED``.
         event_id: Database id of the recorded security event, if recorded.
         notification_id: Id of the owner notification, if one was created.
+        alert_severity: Severity of the owner alert this attempt triggered,
+            or ``None`` if no alert was due. Set even if delivery failed.
         warnings: Non-fatal problems (e.g. notification delivery failed).
             Warnings never change the access decision.
     """
@@ -144,6 +146,7 @@ class AccessResult:
     applied_settings: VehicleSettings | None = None
     event_id: int | None = None
     notification_id: int | None = None
+    alert_severity: Severity | None = None
     warnings: tuple[str, ...] = ()
 
     @property

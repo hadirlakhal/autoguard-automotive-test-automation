@@ -45,6 +45,9 @@ jobs:
       - name: Run CLI demo (smoke test)
         run: python main.py --db "${{ runner.temp }}/ci_demo.db"
 
+      - name: Run CAN bus demo (smoke test, virtual bus)
+        run: python can_demo.py --db "${{ runner.temp }}/ci_can.db" --trace reports/can_trace.asc
+
       - name: Upload test and coverage reports
         if: always()  # upload reports even when tests fail, to diagnose them
         uses: actions/upload-artifact@v4

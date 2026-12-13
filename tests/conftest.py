@@ -11,12 +11,17 @@ Design goals for the test data:
 
 from __future__ import annotations
 
+import time
+import uuid
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import can
 import pytest
 
 from autoguard.camera_simulator import SimulatedCamera
+from autoguard.can_codec import REQUEST_FRAME_ID, STATUS_FRAME_ID, AccessCanCodec, StatusFrame
 from autoguard.config import AutoGuardConfig
 from autoguard.database import Database
 from autoguard.driver_manager import DriverManager
@@ -102,3 +107,61 @@ def enrolled_system(system: AutoGuardSystem) -> AutoGuardSystem:
     system.drivers.register_driver(AUTHORIZED_ID, "Alice Example", True, ALICE_PROFILE)
     system.drivers.register_driver(UNAUTHORIZED_ID, "Bob Example", authorized=False)
     return system
+
+
+# ------------------------------------------------------------------ CAN bus
+class BodyEcuTester:
+    """Test node on the CAN bus, playing the Body ECU (like a CANoe test module).
+
+    It sends ``AG_AccessRequest`` frames with a correctly advancing alive
+    counter and waits for the ``AG_AccessStatus`` answer.
+    """
+
+    def __init__(self, bus: can.BusABC, codec: AccessCanCodec) -> None:
+        self.bus = bus
+        self.codec = codec
+        self.counter = 0
+
+    def send_raw(
+        self, data: bytes, frame_id: int = REQUEST_FRAME_ID, is_extended_id: bool = False
+    ) -> None:
+        """Send arbitrary bytes (for fault injection)."""
+        self.bus.send(
+            can.Message(arbitration_id=frame_id, data=data, is_extended_id=is_extended_id)
+        )
+
+    def send_request(self) -> None:
+        """Send a valid access request and advance the alive counter."""
+        self.send_raw(self.codec.encode_request(self.counter))
+        self.counter = (self.counter + 1) % 16
+
+    def receive_status(self, timeout: float = 1.0) -> StatusFrame | None:
+        """Wait for the next status frame; ``None`` if none arrives in time."""
+        deadline = time.monotonic() + timeout
+        while (remaining := deadline - time.monotonic()) > 0:
+            message = self.bus.recv(remaining)
+            if message is not None and message.arbitration_id == STATUS_FRAME_ID:
+                return self.codec.decode_status(bytes(message.data))
+        return None
+
+
+@pytest.fixture
+def can_channel() -> str:
+    """A virtual CAN channel name unique to this test (isolation)."""
+    return f"autoguard-test-{uuid.uuid4().hex}"
+
+
+@pytest.fixture
+def ecu_bus(can_channel: str) -> Iterator[can.BusABC]:
+    """Bus connection used by the AutoGuard gateway."""
+    bus = can.Bus(interface="virtual", channel=can_channel)
+    yield bus
+    bus.shutdown()
+
+
+@pytest.fixture
+def tester(can_channel: str) -> Iterator[BodyEcuTester]:
+    """Body ECU test node on the same virtual channel as ``ecu_bus``."""
+    bus = can.Bus(interface="virtual", channel=can_channel)
+    yield BodyEcuTester(bus, AccessCanCodec())
+    bus.shutdown()

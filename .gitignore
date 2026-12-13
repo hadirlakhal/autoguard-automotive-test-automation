@@ -19,6 +19,7 @@ reports/*
 # Local runtime data (SQLite databases)
 data/*.db
 data/*.db-journal
+data/*.asc
 
 # IDE / OS
 .vscode/

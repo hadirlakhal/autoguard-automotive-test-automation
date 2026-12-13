@@ -1,0 +1,45 @@
+VERSION "1.0"
+
+
+NS_ :
+
+
+BS_:
+
+BU_: AutoGuard BodyECU
+
+
+BO_ 929 AG_AccessRequest: 8 BodyECU
+ SG_ Checksum : 0|8@1+ (1,0) [0|255] "" AutoGuard
+ SG_ AliveCounter : 8|4@1+ (1,0) [0|15] "" AutoGuard
+ SG_ RequestType : 12|4@1+ (1,0) [0|15] "" AutoGuard
+
+BO_ 928 AG_AccessStatus: 8 AutoGuard
+ SG_ Checksum : 0|8@1+ (1,0) [0|255] "" BodyECU
+ SG_ AliveCounter : 8|4@1+ (1,0) [0|15] "" BodyECU
+ SG_ AccessStatus : 12|4@1+ (1,0) [0|15] "" BodyECU
+ SG_ VehicleUnlock : 16|1@1+ (1,0) [0|1] "" BodyECU
+ SG_ AlertLevel : 17|2@1+ (1,0) [0|3] "" BodyECU
+ SG_ ProfileValid : 19|1@1+ (1,0) [0|1] "" BodyECU
+ SG_ SeatPosition : 24|7@1+ (1,0) [0|100] "%" BodyECU
+ SG_ MirrorAngle : 32|8@1- (1,0) [-30|30] "deg" BodyECU
+ SG_ ClimateTemperature : 40|8@1+ (0.5,0) [0|30] "degC" BodyECU
+
+
+CM_ BU_ AutoGuard "Simulated driver authentication ECU.";
+CM_ BU_ BodyECU "Simulated body control ECU that requests access checks.";
+CM_ BO_ 929 "Sent by the Body ECU to request a driver access check (event-triggered).";
+CM_ BO_ 928 "Access decision published by AutoGuard after every access check (event-triggered).";
+CM_ SG_ 929 Checksum "CRC-8 SAE J1850 over the frame identifier (2 bytes, little endian) and data bytes 1..7.";
+CM_ SG_ 929 AliveCounter "Incremented (mod 16) by the sender for every frame; detects repeated or lost frames.";
+CM_ SG_ 928 Checksum "CRC-8 SAE J1850 over the frame identifier (2 bytes, little endian) and data bytes 1..7.";
+CM_ SG_ 928 AliveCounter "Incremented (mod 16) by the sender for every frame; detects repeated or lost frames.";
+CM_ SG_ 928 VehicleUnlock "1 only for ACCESS_GRANTED. Every other status keeps the vehicle locked.";
+CM_ SG_ 928 ProfileValid "1 if SeatPosition, MirrorAngle and ClimateTemperature carry a simulated driver profile.";
+CM_ SG_ 928 ClimateTemperature "0 when ProfileValid is 0.";
+
+VAL_ 929 RequestType 0 "NONE" 1 "ACCESS_CHECK" ;
+VAL_ 928 AccessStatus 0 "ACCESS_GRANTED" 1 "ACCESS_DENIED" 2 "UNKNOWN_DRIVER" 3 "CAMERA_ERROR" 4 "INVALID_INPUT" 5 "SYSTEM_ERROR" ;
+VAL_ 928 AlertLevel 0 "NONE" 1 "INFO" 2 "WARNING" 3 "CRITICAL" ;
+VAL_ 928 VehicleUnlock 0 "LOCKED" 1 "UNLOCKED" ;
+VAL_ 928 ProfileValid 0 "NOT_AVAILABLE" 1 "VALID" ;

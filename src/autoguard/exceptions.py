@@ -45,3 +45,7 @@ class NotificationError(AutoGuardError):
 
 class ConfigurationError(AutoGuardError):
     """The configuration file is missing required values or is corrupted."""
+
+
+class CanFrameError(AutoGuardError):
+    """A CAN frame is malformed, fails its checksum, or has invalid values."""

@@ -113,3 +113,19 @@ def test_mark_alert_as_read(app: AppTest) -> None:
 
     assert not app.exception
     assert _metric(app, "Unread alerts") == "0"
+
+
+@pytest.mark.can
+def test_can_frame_shown_after_attempt(app: AppTest) -> None:
+    assert not any("CAN output" in e.label for e in app.expander)  # nothing before an attempt
+
+    app.button(key="seed").click().run()
+    app.selectbox(key="scenario").set_value(CameraScenario.KNOWN_PERSON).run()
+    app.selectbox(key="subject").set_value("OWNER-01").run()
+    app.button(key="simulate").click().run()
+
+    assert not app.exception
+    assert any("AG_AccessStatus (0x3A0)" in e.label for e in app.expander)
+    signals = app.dataframe[0].value
+    unlock = signals[signals["Signal"] == "VehicleUnlock"]["Value"].item()
+    assert unlock == "UNLOCKED"

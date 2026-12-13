@@ -23,6 +23,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from autoguard.camera_simulator import CameraScenario, SimulatedCamera  # noqa: E402
+from autoguard.can_codec import STATUS_FRAME_ID, AccessCanCodec  # noqa: E402
 from autoguard.config import load_config  # noqa: E402
 from autoguard.exceptions import AutoGuardError  # noqa: E402
 from autoguard.models import AccessResult, CameraStatus, DriverProfile, Severity  # noqa: E402
@@ -59,6 +60,37 @@ DEMO_DRIVERS = [
 def fmt_time(value: datetime) -> str:
     """Format a timestamp in the local time zone."""
     return value.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def get_codec() -> AccessCanCodec:
+    """Return the per-session CAN codec (loads the DBC once)."""
+    if "can_codec" not in st.session_state:
+        st.session_state.can_codec = AccessCanCodec()
+    return st.session_state.can_codec
+
+
+def render_can_frame(frame_bytes: bytes | None) -> None:
+    """Show the AG_AccessStatus frame AutoGuard publishes for the last attempt."""
+    if frame_bytes is None:
+        return
+    with st.expander(f"📡 CAN output: AG_AccessStatus (0x{STATUS_FRAME_ID:03X})"):
+        st.code(bytes(frame_bytes).hex(" ").upper(), language=None)
+        frame = get_codec().decode_status(frame_bytes)
+        st.dataframe(
+            [
+                {"Signal": "AccessStatus", "Value": frame.status.value},
+                {"Signal": "VehicleUnlock", "Value": "UNLOCKED" if frame.vehicle_unlock else "LOCKED"},
+                {"Signal": "AlertLevel", "Value": frame.alert_level.value if frame.alert_level else "NONE"},
+                {"Signal": "ProfileValid", "Value": str(frame.profile_valid)},
+                {"Signal": "SeatPosition", "Value": f"{frame.seat_position} %"},
+                {"Signal": "MirrorAngle", "Value": f"{frame.mirror_angle} °"},
+                {"Signal": "ClimateTemperature", "Value": f"{frame.climate_temperature_c} °C"},
+                {"Signal": "AliveCounter", "Value": str(frame.alive_counter)},
+                {"Signal": "Checksum (CRC-8)", "Value": f"0x{frame_bytes[0]:02X}"},
+            ],
+            hide_index=True,
+        )
+        st.caption("Encoded with the project's DBC file; see `python can_demo.py` for live bus traffic.")
 
 
 def get_system() -> AutoGuardSystem:
@@ -99,7 +131,11 @@ def render_camera_panel(system: AutoGuardSystem) -> None:
         except ValueError as exc:
             st.sidebar.error(str(exc))
         else:
-            st.session_state.last_result = system.controller.request_access()
+            result = system.controller.request_access()
+            st.session_state.last_result = result
+            counter = st.session_state.get("can_counter", 0)
+            st.session_state.last_can_frame = get_codec().encode_status(result, counter)
+            st.session_state.can_counter = (counter + 1) % 16
 
     st.sidebar.markdown(f"**Camera status:** {CAMERA_STATUS_TEXT[camera.status()]}")
     st.sidebar.markdown(f"**Active scenario:** {SCENARIO_LABELS[camera.scenario]}")
@@ -282,6 +318,7 @@ def main() -> None:
 
     render_camera_panel(system)
     render_last_result(st.session_state.get("last_result"))
+    render_can_frame(st.session_state.get("last_can_frame"))
     render_metrics(system)
 
     tabs = st.tabs(["📜 Access history", "🚨 Security alerts", "👤 Driver management",
